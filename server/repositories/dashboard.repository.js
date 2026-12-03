@@ -216,6 +216,13 @@ LEFT JOIN dbo.BS_category_budget_package_sub_item_price_reviews AS priceReview
   ON priceReview.category_budget_package_id = pkg.id
  AND priceReview.review_round = pkg.purchasing_review_round
 WHERE pkg.financial_year_id = @activeFinancialYearId;
+
+SELECT COUNT(DISTINCT pkg.id) AS total_category_packages,
+  COUNT(DISTINCT CASE WHEN pkg.ceo_submitted_at IS NOT NULL THEN pkg.id END) AS submitted_category_packages,
+  COUNT(DISTINCT CASE WHEN pkg.ceo_review_state='IN_REVIEW' THEN pkg.id END) AS waiting_for_ceo_packages,
+  COUNT(DISTINCT CASE WHEN pkg.ceo_review_state='COMPLETED' THEN pkg.id END) AS completed_category_packages,
+  COUNT(DISTINCT CASE WHEN pkg.ceo_review_state='RETURNED' THEN pkg.id END) AS returned_category_packages
+FROM dbo.BS_category_budget_packages pkg WHERE pkg.financial_year_id=@activeFinancialYearId;
   `);
 
   return {
@@ -234,9 +241,11 @@ WHERE pkg.financial_year_id = @activeFinancialYearId;
     cfo: {
       packageReview: result.recordsets[10]?.[0] || {},
     },
+    ceo: { packageReview: result.recordsets[12]?.[0] || {} },
     purchasing: {
       packageReview: result.recordsets[11]?.[0] || {},
     },
   };
 }
+
 

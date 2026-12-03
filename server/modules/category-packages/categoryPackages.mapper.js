@@ -74,6 +74,8 @@ export function mapPackage(packageRow, packageItems = []) {
     category_code: packageRow.category_code,
     category_name: packageRow.category_name,
     status: packageRow.status,
+    ceo_review_state: packageRow.ceo_review_state,
+    executive_return_stage: packageRow.executive_return_stage,
     submitted_to_purchasing_by: packageRow.submitted_to_purchasing_by ?? null,
     submitted_to_purchasing_by_name:
       packageRow.submitted_to_purchasing_by_name ?? null,
@@ -563,6 +565,7 @@ export function mapDepartmentPackageView(rows = []) {
     departments,
   };
 }
+
 
 
 

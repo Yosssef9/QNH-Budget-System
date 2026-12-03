@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import toast from "react-hot-toast";
+import { notify } from "../../helpers/toast.helper";
 import {
   ArrowUpRight,
   CalendarDays,
@@ -22,10 +22,7 @@ import CollapsiblePanelToggle from "../layout/CollapsiblePanelToggle";
 import AnimatedDrawer from "../budgets/shared/drawers/AnimatedDrawer";
 import PackageSubItemPriceIntelligenceDrawer from "../budgets/price-intelligence/PackageSubItemPriceIntelligenceDrawer";
 import SearchableMultiSelect from "../SearchableMultiSelect";
-import {
-  downloadCfoPackageSubItemAttachment,
-  getCfoPackageSubItemAttachments,
-} from "../../api/cfoPackageReview.api";
+import { useExecutiveReview } from "./ExecutiveReviewContext";
 import {
   downloadBlobAttachment,
   openAttachmentPreviewWindow,
@@ -48,6 +45,8 @@ function formatDateTime(value) {
 }
 
 function CfoSubItemDrawer({ subItem, departments = [], open, onClose }) {
+  const {reviewKey,reviewApi,stage,reviewText}=useExecutiveReview();
+  const {downloadCfoPackageSubItemAttachment,getCfoPackageSubItemAttachments}=reviewApi;
   const departmentsByItemId = new Map(
     departments.map((department) => [
       Number(department.department_item_id),
@@ -55,7 +54,7 @@ function CfoSubItemDrawer({ subItem, departments = [], open, onClose }) {
     ]),
   );
   const attachmentsQuery = useQuery({
-    queryKey: ["cfo-package-review", "sub-item-attachments", subItem?.id],
+    queryKey: [reviewKey, "sub-item-attachments", subItem?.id],
     queryFn: () => getCfoPackageSubItemAttachments(subItem.id),
     enabled: open && Boolean(subItem?.id),
   });
@@ -72,7 +71,7 @@ function CfoSubItemDrawer({ subItem, departments = [], open, onClose }) {
     try {
       downloadBlobAttachment(await loadAttachment(attachment));
     } catch (error) {
-      toast.error(
+      notify.error(
         error?.response?.data?.message || "Failed to download attachment",
       );
     }
@@ -90,7 +89,7 @@ function CfoSubItemDrawer({ subItem, departments = [], open, onClose }) {
       });
     } catch (error) {
       previewWindow?.close();
-      toast.error(
+      notify.error(
         error?.response?.data?.message || "Failed to open attachment",
       );
     }
@@ -743,4 +742,3 @@ export default function CfoPackageItemsView({
     </div>
   );
 }
-

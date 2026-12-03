@@ -5,9 +5,9 @@ import { hasPositiveApprovedPackageDemandSql } from '../category-packages/approv
 
 const executor = async (transaction) => transaction || await poolPromise;
 
-export async function listCfoReturnComparisonsRepo(packageId, transaction = null) {
+export async function listCfoReturnComparisonsRepo(packageId, transaction = null, reviewStage = null) {
   const connection = await executor(transaction);
-  const result = await createRequest(connection).input('packageId', sql.BigInt, packageId).query(`
+  const result = await createRequest(connection).input('packageId', sql.BigInt, packageId).input('reviewStage',sql.VarChar(3),reviewStage).query(`
     SELECT latest.id AS snapshot_id, packageItem.id AS item_id, packageItem.cfo_review_status,
       latest.approved_quantity, latest.item_total_amount, latest.snapshot_json, latest.created_at AS baseline_at,
       CAST(COALESCE(progress.is_reviewed, 0) AS BIT) AS is_reviewed,
@@ -39,6 +39,7 @@ export async function listCfoReturnComparisonsRepo(packageId, transaction = null
       FROM dbo.BS_cfo_package_item_return_snapshots AS s
       WHERE s.category_budget_package_id = packageItem.category_budget_package_id
         AND s.category_budget_package_item_id = packageItem.id
+        AND (@reviewStage IS NULL OR s.review_stage=@reviewStage)
       ORDER BY s.created_at DESC, s.id DESC
     ) latest
     LEFT JOIN dbo.BS_cfo_package_cm_review_progress progress ON progress.snapshot_id = latest.id
@@ -88,13 +89,14 @@ export async function setCfoCmReviewedRepo(transaction, { packageId, itemId, rev
 
 // Capture the exact CFO-reviewed eligible category total BEFORE returning it
 // to CM. Excluded or unaccepted models never count in this baseline.
-export async function captureCfoPackageReturnTotalRepo(transaction, { packageId, actorUserId }) {
+export async function captureCfoPackageReturnTotalRepo(transaction, { packageId, actorUserId, reviewStage = "CFO" }) {
   const result = await new sql.Request(transaction)
     .input('packageId', sql.BigInt, packageId)
     .input('actor', sql.Int, actorUserId)
+    .input('reviewStage',sql.VarChar(3),reviewStage)
     .query(`
-      INSERT INTO dbo.BS_cfo_package_return_totals(package_id, total_before, created_by)
-      SELECT pkg.id, COALESCE(SUM(CAST(subItem.quantity * subItem.unit_price AS DECIMAL(19,4))),0), @actor
+      INSERT INTO dbo.BS_cfo_package_return_totals(package_id, total_before, created_by, review_stage)
+      SELECT pkg.id, COALESCE(SUM(CAST(subItem.quantity * subItem.unit_price AS DECIMAL(19,4))),0), @actor, @reviewStage
       FROM dbo.BS_category_budget_packages pkg
       LEFT JOIN dbo.BS_category_budget_package_items packageItem
         ON packageItem.category_budget_package_id = pkg.id AND packageItem.is_active = 1
@@ -109,11 +111,11 @@ export async function captureCfoPackageReturnTotalRepo(transaction, { packageId,
   return Number(result.recordset[0]?.created_count || 0);
 }
 
-export async function getCfoCategoryChangeRepo(packageId) {
+export async function getCfoCategoryChangeRepo(packageId, reviewStage = null) {
   const pool = await poolPromise;
-  const result = await createRequest(pool).input('packageId', sql.BigInt, packageId).query(`
+  const result = await createRequest(pool).input('packageId', sql.BigInt, packageId).input('reviewStage',sql.VarChar(3),reviewStage).query(`
     SELECT TOP (1) total_before, created_at AS baseline_at
-    FROM dbo.BS_cfo_package_return_totals WHERE package_id = @packageId ORDER BY id DESC;
+    FROM dbo.BS_cfo_package_return_totals WHERE package_id = @packageId AND (@reviewStage IS NULL OR review_stage=@reviewStage) ORDER BY id DESC;
     SELECT COALESCE(SUM(CAST(model.quantity * model.unit_price AS DECIMAL(19,4))), 0) AS current_total
     FROM dbo.BS_category_budget_packages pkg
     LEFT JOIN dbo.BS_category_budget_package_items packageItem
@@ -126,3 +128,4 @@ export async function getCfoCategoryChangeRepo(packageId) {
   `);
   return { baseline: result.recordsets[0]?.[0] || null, current: result.recordsets[1]?.[0] || null };
 }
+

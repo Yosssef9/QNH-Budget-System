@@ -1,3 +1,5 @@
+import { getCeoPackageState } from "../cfo-package-review/ceoReview.repository.js";
+import { assertCeoPackageVisible } from "../cfo-package-review/ceoReview.projection.js";
 import {
   hasAnyPermission,
   hasPermission,
@@ -692,6 +694,7 @@ export async function getPackageItemOverallAveragePriceIntelligenceService({
   assertAnyPermission(
     budgetAccess,
     [
+      PERMISSION_CODES.VIEW_CEO_CATEGORY_BUDGET_PACKAGES,
       PERMISSION_CODES.MANAGE_CATEGORY_BUDGET_PACKAGES,
       PERMISSION_CODES.MANAGE_CATEGORY_BUDGET_SUB_ITEMS,
       PERMISSION_CODES.VIEW_CFO_CATEGORY_BUDGET_PACKAGES,
@@ -730,8 +733,12 @@ export async function getPackageItemOverallAveragePriceIntelligenceService({
       PO_LINK_PERMISSIONS.APPROVE,
     ])
   ) {
-    const categoryId = assertCategoryScope(budgetAccess);
-    assertRequesterScope(anchorSubItem, categoryId);
+    if (hasPermission(budgetAccess, PERMISSION_CODES.VIEW_CEO_CATEGORY_BUDGET_PACKAGES) && budgetAccess.workspaceType === 'GLOBAL') {
+      assertCeoPackageVisible(await getCeoPackageState(anchorSubItem.category_budget_package_id));
+    } else {
+      const categoryId = assertCategoryScope(budgetAccess);
+      assertRequesterScope(anchorSubItem, categoryId);
+    }
   }
 
   const benchmarkBySubItemId = new Map(
@@ -809,6 +816,7 @@ export async function getPackageSubItemPriceIntelligenceService({
   assertAnyPermission(
     budgetAccess,
     [
+      PERMISSION_CODES.VIEW_CEO_CATEGORY_BUDGET_PACKAGES,
       PERMISSION_CODES.MANAGE_CATEGORY_BUDGET_PACKAGES,
       PERMISSION_CODES.MANAGE_CATEGORY_BUDGET_SUB_ITEMS,
       PERMISSION_CODES.VIEW_CFO_CATEGORY_BUDGET_PACKAGES,
@@ -838,8 +846,12 @@ export async function getPackageSubItemPriceIntelligenceService({
       PO_LINK_PERMISSIONS.APPROVE,
     ])
   ) {
-    const categoryId = assertCategoryScope(budgetAccess);
-    assertRequesterScope(packageSubItem, categoryId);
+    if (hasPermission(budgetAccess, PERMISSION_CODES.VIEW_CEO_CATEGORY_BUDGET_PACKAGES) && budgetAccess.workspaceType === 'GLOBAL') {
+      assertCeoPackageVisible(await getCeoPackageState(packageSubItem.category_budget_package_id));
+    } else {
+      const categoryId = assertCategoryScope(budgetAccess);
+      assertRequesterScope(packageSubItem, categoryId);
+    }
   }
 
   const mappedCodes = parseMappedItemCodes(
@@ -918,4 +930,5 @@ export async function searchBudgetTypesForMappingService(filters = {}) {
 export async function searchPOItemsForMappingService(filters = {}) {
   return searchPOItemsForMappingRepo(filters);
 }
+
 

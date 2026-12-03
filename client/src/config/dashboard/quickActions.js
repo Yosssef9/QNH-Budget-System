@@ -33,6 +33,7 @@ export function getQuickActions(budgetAccess) {
   );
 
   return [
+    { title: "CEO Review", description: "Review the budget submitted by CFO.", path: "/ceo-review", icon: ClipboardCheck, show: can(budgetAccess, PERMISSION_CODES.VIEW_CEO_CATEGORY_BUDGET_PACKAGES) },
     {
       title: "Manage Financial Years",
       description: "Create and control active budget years.",
@@ -157,3 +158,4 @@ export function getQuickActions(budgetAccess) {
     },
   ].filter((item) => item.show);
 }
+

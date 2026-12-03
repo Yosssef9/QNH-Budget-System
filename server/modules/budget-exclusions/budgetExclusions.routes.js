@@ -60,3 +60,12 @@ router.get("/", asyncHandler(async (req, res) => {
   res.json(new ApiResponse({ message: "Budget exclusions fetched", data }));
 }));
 export default router;
+
+
+// Called only behind the CEO executive router's permission and visibility guards.
+export const getBudgetExclusionsForExecutive = asyncHandler(async(req,res)=>{
+  const financialYearId=Number(req.params.financialYearId);
+  if(req.budgetAccess?.executiveReviewStage !== 'CEO' || !hasAnyPermission(req.budgetAccess,[PERMISSION_CODES.VIEW_CEO_CATEGORY_BUDGET_PACKAGES])) throw new ApiError(403,'CEO review permission required');
+  const data=await listBudgetExclusionsRepo({financialYearId,departmentId:null,categoryId:null,includeDraftPurchasing:false,ceoVisibleOnly:true});
+  res.json(new ApiResponse({message:'Budget exclusions fetched',data}));
+});

@@ -25,6 +25,7 @@ export function getUserRoleLabel(access) {
     access?.role?.code;
 
   if (roleCode === "BUDGET_SYSTEM_ADMIN") return "Budget System Admin";
+  if (roleCode === "CEO") return "CEO";
   if (roleCode === "BUDGET_APPROVER") return "Budget Approver";
   if (roleCode === "PO_LINK_MANAGER") return "PO Link Manager";
   if (roleCode === "CATEGORY_BUDGET_MANAGER") return "Category Manager";
@@ -46,3 +47,4 @@ export function getUserRoleLabel(access) {
 
   return "Budget User";
 }
+

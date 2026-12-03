@@ -1,3 +1,4 @@
+import { useExecutiveReview } from "./ExecutiveReviewContext";
 import { useMemo, useState } from 'react';
 import { ArrowRight, Building2, Eye, Layers3, X } from 'lucide-react';
 import AnimatedDrawer from '../budgets/shared/drawers/AnimatedDrawer';
@@ -20,6 +21,7 @@ const currencyFor = item => (item.allocations || []).reduce((sum, allocation) =>
 /** The department's *unfiltered* data is supplied, allowing independent filtering
  * inside the drawer without altering the main department table. */
 export default function CfoDepartmentDetailsDrawer({department, open, onClose, onViewItem, categoryOptions = [], initialFilters = {}}) {
+  const {displayStage:stage}=useExecutiveReview();
   const [search, setSearch] = useState(initialFilters.search || '');
   const [category, setCategory] = useState(initialFilters.category || 'ALL');
   const [expense, setExpense] = useState(initialFilters.expense || 'ALL');
@@ -51,7 +53,7 @@ export default function CfoDepartmentDetailsDrawer({department, open, onClose, o
         <header className="shrink-0 border-b border-slate-200 bg-white px-5 py-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
-              <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-700"><Building2 size={15}/> CFO department demand</p>
+              <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-700"><Building2 size={15}/> {stage} department demand</p>
               <h2 className="mt-1 text-xl font-black text-slate-950">{department.name}</h2>
               <p className="mt-1 text-xs text-slate-500">Requested package items, approved quantities and actual shared-model allocations</p>
             </div>

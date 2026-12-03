@@ -52,6 +52,12 @@ export function resolveTemplate(notificationType, payload) {
     case NOTIFICATION_TYPES.CATEGORY_BUDGET_PACKAGE_RETURNED:
       return categoryPackageReturnedTemplate(payload);
 
+    case NOTIFICATION_TYPES.CFO_BUDGET_SUBMITTED_TO_CEO:
+      return {subject:`Budget ready for CEO review - FY ${payload.financialYear}`,title:"CEO Budget Review Required",message:"CFO finalized the annual budget. Please review the category packages.",status:"ACTION_REQUIRED",actionText:"Review Budget",actionUrl:process.env.APP_URL,details:{"Financial Year":payload.financialYear}};
+    case NOTIFICATION_TYPES.CEO_CATEGORY_PACKAGE_RETURNED:
+      return { ...categoryPackageReturnedTemplate(payload),subject:`${payload.categoryName} package returned by CEO - FY ${payload.financialYear}`,title:"CEO returned category package",message:"The CEO returned this package. Correct the flagged items and resubmit through Purchasing and CFO." };
+    case NOTIFICATION_TYPES.CEO_ANNUAL_PACKAGE_REVIEW_FINALIZED:
+      return {subject:`CEO annual budget review finalized - FY ${payload.financialYear}`,title:"CEO Budget Review Finalized",message:"CEO approved the annual budget. Financial year management remains with CFO; Pre-Close is available once all other conditions pass.",status:"APPROVED",actionText:"Open Budget System",actionUrl:process.env.APP_URL,details:{"Financial Year":payload.financialYear}};
     case NOTIFICATION_TYPES.CFO_ANNUAL_PACKAGE_REVIEW_FINALIZED:
       return cfoAnnualPackageReviewFinalizedTemplate(payload);
 
@@ -100,3 +106,4 @@ export function resolveTemplate(notificationType, payload) {
       throw new Error(`Unknown notification type: ${notificationType}`);
   }
 }
+

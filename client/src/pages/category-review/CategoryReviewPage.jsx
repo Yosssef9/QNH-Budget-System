@@ -990,7 +990,7 @@ function CategoryReviewContent() {
           {activeStage !== "package" && packageData?.status === "RETURNED_BY_CFO" ? (
             <div className="mt-4">
               <CfoRevisionNotice categoryName={packageData.category_name} items={packageData.items || []}
-                returnReason={packageData.return_reason} compact
+                reviewer={packageData.executive_return_stage || "CFO"} returnReason={packageData.return_reason} compact
                 onReviewAffected={() => focusPackageItem(null)} />
             </div>
           ) : null}
@@ -1244,3 +1244,4 @@ function CategoryReviewContent() {
     </main>
   );
 }
+

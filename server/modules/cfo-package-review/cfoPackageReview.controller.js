@@ -1,8 +1,11 @@
+import * as ceo from "./ceoReview.service.js";
+const stage = req => req.budgetAccess?.executiveReviewStage === 'CEO' ? 'CEO' : 'CFO';
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { ApiResponse } from "../../utils/apiResponse.js";
 import { auditLog } from "../../utils/audit.js";
 import {
   acceptPendingCfoItemsService,
+  bulkDecideCfoItemsService,
   completeCfoPackageReviewService,
   downloadCfoPackageSubItemAttachmentService,
   finalizeAnnualCfoPackageReviewService,
@@ -22,6 +25,7 @@ import {
 } from "./cfoPackageReview.service.js";
 import {
   validateBulkPendingItemsPayload,
+  validateExecutiveBulkReviewPayload,
   validateCfoDecisionPayload,
   validateCompletePackagePayload,
   validateFinalizeAnnualReviewPayload,
@@ -65,7 +69,7 @@ export const listCfoPackages = asyncHandler(async (req, res) => {
     budgetAccess: req.budgetAccess,
   });
 
-  res.json(new ApiResponse({ message: "CFO packages fetched", data }));
+  res.json(new ApiResponse({ message: "CFO packages fetched".replaceAll("CFO", stage(req)), data }));
 });
 
 export const listCfoFinancialYears = asyncHandler(async (req, res) => {
@@ -73,7 +77,7 @@ export const listCfoFinancialYears = asyncHandler(async (req, res) => {
     budgetAccess: req.budgetAccess,
   });
 
-  res.json(new ApiResponse({ message: "CFO financial years fetched", data }));
+  res.json(new ApiResponse({ message: "CFO financial years fetched".replaceAll("CFO", stage(req)), data }));
 });
 
 export const getCfoPackage = asyncHandler(async (req, res) => {
@@ -83,7 +87,7 @@ export const getCfoPackage = asyncHandler(async (req, res) => {
     budgetAccess: req.budgetAccess,
   });
 
-  res.json(new ApiResponse({ message: "CFO package fetched", data }));
+  res.json(new ApiResponse({ message: "CFO package fetched".replaceAll("CFO", stage(req)), data }));
 });
 
 export const getCfoPackageDistribution = asyncHandler(async (req, res) => {
@@ -99,7 +103,7 @@ export const getCfoPackageDistribution = asyncHandler(async (req, res) => {
 
   res.json(
     new ApiResponse({
-      message: "CFO package distribution fetched",
+      message: "CFO package distribution fetched".replaceAll("CFO", stage(req)),
       data,
     }),
   );
@@ -117,7 +121,7 @@ export const getCfoFinancialYearDistribution = asyncHandler(
 
     res.json(
       new ApiResponse({
-        message: "CFO financial year distribution fetched",
+        message: "CFO financial year distribution fetched".replaceAll("CFO", stage(req)),
         data,
       }),
     );
@@ -131,7 +135,7 @@ export const getCfoPackageTimeline = asyncHandler(async (req, res) => {
     budgetAccess: req.budgetAccess,
   });
 
-  res.json(new ApiResponse({ message: "CFO package timeline fetched", data }));
+  res.json(new ApiResponse({ message: "CFO package timeline fetched".replaceAll("CFO", stage(req)), data }));
 });
 
 export const getCfoPackageItemComparison = asyncHandler(async (req, res) => {
@@ -144,7 +148,7 @@ export const getCfoPackageItemComparison = asyncHandler(async (req, res) => {
   });
 
   res.json(
-    new ApiResponse({ message: "CFO package item comparison fetched", data }),
+    new ApiResponse({ message: "CFO package item comparison fetched".replaceAll("CFO", stage(req)), data }),
   );
 });
 
@@ -157,7 +161,7 @@ export const getCfoPackageItemDetail = asyncHandler(async (req, res) => {
     budgetAccess: req.budgetAccess,
   });
 
-  res.json(new ApiResponse({ message: "CFO package item fetched", data }));
+  res.json(new ApiResponse({ message: "CFO package item fetched".replaceAll("CFO", stage(req)), data }));
 });
 
 export const listCfoPackageSubItemAttachments = asyncHandler(
@@ -173,7 +177,7 @@ export const listCfoPackageSubItemAttachments = asyncHandler(
 
     res.json(
       new ApiResponse({
-        message: "CFO package sub-item attachments fetched",
+        message: "CFO package sub-item attachments fetched".replaceAll("CFO", stage(req)),
         data,
       }),
     );
@@ -194,11 +198,11 @@ export const downloadCfoPackageSubItemAttachment = asyncHandler(
     });
 
     await auditLog(req, {
-      action: "DOWNLOAD_CFO_PACKAGE_SUB_ITEM_ATTACHMENT",
+      action: "DOWNLOAD_CFO_PACKAGE_SUB_ITEM_ATTACHMENT".replace("CFO", stage(req)),
       entityType: "CATEGORY_PACKAGE_SUB_ITEM_ATTACHMENT",
       entityId: String(attachmentId),
       entityName: "Category Package Sub-Item Attachment",
-      description: "Downloaded package sub-item attachment during CFO review",
+      description: "Downloaded package sub-item attachment during CFO review".replaceAll("CFO", stage(req)),
       newValues: {
         packageSubItemId,
         fileName: download.fileName,
@@ -221,7 +225,7 @@ export const setCfoPackageItemDecision = asyncHandler(async (req, res) => {
   const packageItemId = validatePackageItemId(req.params.packageItemId);
   const payload = validateCfoDecisionPayload(req.body);
 
-  const data = await setCfoPackageItemDecisionService({
+  const data = await (stage(req) === "CEO" ? ceo.setCeoPackageItemDecisionService : setCfoPackageItemDecisionService)({
     packageId,
     packageItemId,
     payload,
@@ -230,32 +234,51 @@ export const setCfoPackageItemDecision = asyncHandler(async (req, res) => {
   });
 
   await auditLog(req, {
-    action: "SET_CFO_PACKAGE_ITEM_DECISION",
+    action: "SET_CFO_PACKAGE_ITEM_DECISION".replace("CFO", stage(req)),
     entityType: "CATEGORY_BUDGET_PACKAGE_ITEM",
     entityId: String(packageItemId),
     entityName: "Category Budget Package Item",
-    description: "Set CFO package item decision",
+    description: "Set CFO package item decision".replaceAll("CFO", stage(req)),
     newValues: payload,
   });
 
-  res.json(new ApiResponse({ message: "CFO decision saved", data }));
+  res.json(new ApiResponse({ message: "CFO decision saved".replaceAll("CFO", stage(req)), data }));
+});
+
+export const bulkReviewExecutiveItems = asyncHandler(async (req, res) => {
+  const packageId = validatePackageId(req.params.packageId);
+  const payload = validateExecutiveBulkReviewPayload(req.body);
+  const args = { packageId, payload, actorUserId: req.user.userId, budgetAccess: req.budgetAccess };
+  const accepting = payload.decision === "ACCEPT";
+  const data = await (stage(req) === "CEO"
+    ? ceo.bulkDecideCeoItemsService(args, accepting ? "ACCEPTED" : "NEEDS_MODIFICATION")
+    : bulkDecideCfoItemsService({ ...args, decision: accepting ? "CFO_ACCEPTED" : "NEEDS_MODIFICATION" }));
+  await auditLog(req, {
+    action: `BULK_${stage(req)}_PACKAGE_ITEM_DECISION`,
+    entityType: "CATEGORY_BUDGET_PACKAGE",
+    entityId: String(packageId),
+    entityName: "Category Budget Package",
+    description: `${stage(req)} ${accepting ? "accepted" : "marked for modification"} ${payload.expected_items.length} items (${payload.scope})`,
+    newValues: { decision: payload.decision, scope: payload.scope, note: payload.note, affectedItemIds: payload.expected_items.map(item => item.id) },
+  });
+  res.json(new ApiResponse({ message: accepting ? "Items accepted" : "Items marked as needing modification", data }));
 });
 
 export const acceptPendingCfoItems = asyncHandler(async (req, res) => {
   const packageId = validatePackageId(req.params.packageId);
   const payload = validateBulkPendingItemsPayload(req.body);
-  const data = await acceptPendingCfoItemsService({
+  const data = await (stage(req) === "CEO" ? ceo.acceptPendingCeoItemsService : acceptPendingCfoItemsService)({
     packageId, payload, actorUserId: req.user.userId, budgetAccess: req.budgetAccess,
   });
   await auditLog(req, {
-    action: "ACCEPT_PENDING_CFO_PACKAGE_ITEMS",
+    action: `ACCEPT_${payload.scope}_${stage(req)}_PACKAGE_ITEMS`,
     entityType: "CATEGORY_BUDGET_PACKAGE",
     entityId: String(packageId),
     entityName: "Category Budget Package",
-    description: `Accepted ${payload.expected_pending_items.length} pending CFO items`,
-    newValues: { affectedItemIds: payload.expected_pending_items.map(item => item.id) },
+    description: `Accepted ${payload.expected_items.length} ${stage(req)} items (${payload.scope})`,
+    newValues: { scope: payload.scope, affectedItemIds: payload.expected_items.map(item => item.id) },
   });
-  res.json(new ApiResponse({ message: "Pending CFO items accepted", data }));
+  res.json(new ApiResponse({ message: "CFO items accepted".replaceAll("CFO", stage(req)), data }));
 });
 
 export const markAllCfoPackageItemsNeedModification = asyncHandler(
@@ -263,7 +286,7 @@ export const markAllCfoPackageItemsNeedModification = asyncHandler(
     const packageId = validatePackageId(req.params.packageId);
     const payload = validateMarkAllNeedsModificationPayload(req.body);
 
-    const data = await markAllCfoPackageItemsNeedModificationService({
+    const data = await (stage(req) === "CEO" ? ceo.markAllCeoPackageItemsNeedModificationService : markAllCfoPackageItemsNeedModificationService)({
       packageId,
       payload,
       actorUserId: req.user.userId,
@@ -271,17 +294,17 @@ export const markAllCfoPackageItemsNeedModification = asyncHandler(
     });
 
     await auditLog(req, {
-      action: "MARK_PENDING_CFO_PACKAGE_ITEMS_NEED_MODIFICATION",
+      action: `MARK_${payload.scope}_${stage(req)}_PACKAGE_ITEMS_NEED_MODIFICATION`,
       entityType: "CATEGORY_BUDGET_PACKAGE",
       entityId: String(packageId),
       entityName: "Category Budget Package",
-      description: "Marked pending package items as needing modification",
-      newValues: { note: payload.note, affectedItemIds: payload.expected_pending_items.map(item => item.id) },
+      description: `Marked ${payload.scope.toLowerCase()} package items as needing modification`,
+      newValues: { scope: payload.scope, note: payload.note, affectedItemIds: payload.expected_items.map(item => item.id) },
     });
 
     res.json(
       new ApiResponse({
-        message: "Pending package items marked as needing modification",
+        message: "Package items marked as needing modification",
         data,
       }),
     );
@@ -293,7 +316,7 @@ export const returnCfoPackageToCategoryManager = asyncHandler(
     const packageId = validatePackageId(req.params.packageId);
     const payload = validateReturnPackagePayload(req.body);
 
-    const data = await returnCfoPackageToCategoryManagerService({
+    const data = await (stage(req) === "CEO" ? ceo.returnCeoPackageToCategoryManagerService : returnCfoPackageToCategoryManagerService)({
       packageId,
       payload,
       actorUserId: req.user.userId,
@@ -301,7 +324,7 @@ export const returnCfoPackageToCategoryManager = asyncHandler(
     });
 
     await auditLog(req, {
-      action: "RETURN_CFO_PACKAGE_TO_CATEGORY_MANAGER",
+      action: "RETURN_CFO_PACKAGE_TO_CATEGORY_MANAGER".replace("CFO", stage(req)),
       entityType: "CATEGORY_BUDGET_PACKAGE",
       entityId: String(packageId),
       entityName: "Category Budget Package",
@@ -322,7 +345,7 @@ export const completeCfoPackageReview = asyncHandler(async (req, res) => {
   const packageId = validatePackageId(req.params.packageId);
   const payload = validateCompletePackagePayload(req.body);
 
-  const data = await completeCfoPackageReviewService({
+  const data = await (stage(req) === "CEO" ? ceo.completeCeoPackageReviewService : completeCfoPackageReviewService)({
     packageId,
     payload,
     actorUserId: req.user.userId,
@@ -330,22 +353,22 @@ export const completeCfoPackageReview = asyncHandler(async (req, res) => {
   });
 
   await auditLog(req, {
-    action: "COMPLETE_CFO_PACKAGE_REVIEW",
+    action: "COMPLETE_CFO_PACKAGE_REVIEW".replace("CFO", stage(req)),
     entityType: "CATEGORY_BUDGET_PACKAGE",
     entityId: String(packageId),
     entityName: "Category Budget Package",
-    description: "Completed CFO package review",
+    description: "Completed CFO package review".replaceAll("CFO", stage(req)),
     newValues: payload,
   });
 
-  res.json(new ApiResponse({ message: "CFO package review completed", data }));
+  res.json(new ApiResponse({ message: "CFO package review completed".replaceAll("CFO", stage(req)), data }));
 });
 
 export const reopenCfoPackageReview = asyncHandler(async (req, res) => {
   const packageId = validatePackageId(req.params.packageId);
   const payload = validateReopenPackagePayload(req.body);
 
-  const data = await reopenCfoPackageReviewService({
+  const data = await (stage(req) === "CEO" ? ceo.reopenCeoPackageReviewService : reopenCfoPackageReviewService)({
     packageId,
     payload,
     actorUserId: req.user.userId,
@@ -353,22 +376,22 @@ export const reopenCfoPackageReview = asyncHandler(async (req, res) => {
   });
 
   await auditLog(req, {
-    action: "REOPEN_CFO_PACKAGE_REVIEW",
+    action: "REOPEN_CFO_PACKAGE_REVIEW".replace("CFO", stage(req)),
     entityType: "CATEGORY_BUDGET_PACKAGE",
     entityId: String(packageId),
     entityName: "Category Budget Package",
-    description: "Reopened completed CFO package review",
+    description: "Reopened completed CFO package review".replaceAll("CFO", stage(req)),
     newValues: { reason: payload.reason },
   });
 
-  res.json(new ApiResponse({ message: "CFO package review reopened", data }));
+  res.json(new ApiResponse({ message: "CFO package review reopened".replaceAll("CFO", stage(req)), data }));
 });
 
 export const finalizeAnnualCfoPackageReview = asyncHandler(async (req, res) => {
   const financialYearId = validateFinancialYearId(req.params.financialYearId);
   const payload = validateFinalizeAnnualReviewPayload(req.body);
 
-  const data = await finalizeAnnualCfoPackageReviewService({
+  const data = await (stage(req) === "CEO" ? ceo.finalizeAnnualCeoPackageReviewService : finalizeAnnualCfoPackageReviewService)({
     financialYearId,
     payload,
     actorUserId: req.user.userId,
@@ -376,17 +399,17 @@ export const finalizeAnnualCfoPackageReview = asyncHandler(async (req, res) => {
   });
 
   await auditLog(req, {
-    action: "FINALIZE_CFO_ANNUAL_PACKAGE_REVIEW",
+    action: "FINALIZE_CFO_ANNUAL_PACKAGE_REVIEW".replace("CFO", stage(req)),
     entityType: "FINANCIAL_YEAR",
     entityId: String(financialYearId),
     entityName: "Financial Year",
-    description: "Finalized CFO package review for all category packages",
+    description: "Finalized CFO package review for all category packages".replaceAll("CFO", stage(req)),
     newValues: payload,
   });
 
   res.json(
     new ApiResponse({
-      message: "CFO package review finalized for the financial year",
+      message: "CFO package review finalized for the financial year".replaceAll("CFO", stage(req)),
       data,
     }),
   );

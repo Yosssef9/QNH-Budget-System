@@ -1,6 +1,7 @@
+import { getCeoDisplayContext, isCeoReview } from './ceoReview.projection.js';
 import { withTransaction } from '../../database/transaction.js';
 import { ApiError } from '../../utils/apiError.js';
-import { hasPermission } from '../../../shared/permissions/permissionCodes.js';
+import { hasPermission, PERMISSION_CODES } from '../../../shared/permissions/permissionCodes.js';
 import { CATEGORY_PACKAGE_PERMISSIONS } from '../category-packages/categoryPackages.constants.js';
 import { findCurrentPackageForCategoryRepo, createWorkflowHistoryRepo } from '../category-packages/categoryPackages.repository.js';
 import { CFO_PACKAGE_REVIEW_PERMISSIONS } from './cfoPackageReview.constants.js';
@@ -61,20 +62,22 @@ export async function setCmRevisionReviewedService({ budgetAccess, itemId, revie
 }
 
 export async function getCfoRevisionComparisonService({ packageId, budgetAccess }) {
-  if (!hasPermission(budgetAccess, CFO_PACKAGE_REVIEW_PERMISSIONS.VIEW)) {
+  if (!hasPermission(budgetAccess, budgetAccess?.executiveReviewStage === "CEO" ? PERMISSION_CODES.VIEW_CEO_CATEGORY_BUDGET_PACKAGES : CFO_PACKAGE_REVIEW_PERMISSIONS.VIEW)) {
     throw new ApiError(403, 'CFO review permission required');
   }
   const pkg = await findCfoPackageByIdRepo({ packageId });
   if (!pkg) throw new ApiError(404, 'CFO package not found');
+  const displayContext = isCeoReview(budgetAccess) ? await getCeoDisplayContext(packageId) : null;
+  const snapshotStage = displayContext?.displayStage === "CEO" ? "CEO" : null;
   const [rows, category] = await Promise.all([
-    listCfoReturnComparisonsRepo(packageId), getCfoCategoryChangeRepo(packageId),
+    listCfoReturnComparisonsRepo(packageId,null,snapshotStage), getCfoCategoryChangeRepo(packageId,snapshotStage),
   ]);
   const items = rows.map(row => compareCfoReturnedItem(row, { stage: 'CFO' }));
   const baseline = category.baseline;
   const before = baseline ? Number(baseline.total_before) : null;
   const after = Number(category.current?.current_total || 0);
   return {
-    package_id: packageId, items, summary: summarizeRevisionItems(items),
+    package_id: packageId, review_display_stage:displayContext?.displayStage ?? "CFO", items, summary: summarizeRevisionItems(items),
     category: baseline ? {
       previous_total: before, current_total: after,
       change_amount: Math.round((after - before) * 10000) / 10000,

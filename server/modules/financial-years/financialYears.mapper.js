@@ -5,6 +5,9 @@ export function mapFinancialYear(row) {
     id: row.id,
     year: row.year,
     status: row.status,
+    ceo_review_required: Boolean(row.ceo_review_required),
+    ceo_review_finalized_at: row.ceo_review_finalized_at ?? null,
+    ceo_review_finalized_by: row.ceo_review_finalized_by ?? null,
     opened_by: row.opened_by,
     opened_by_name: row.opened_by_name ?? null,
     opened_at: row.opened_at,
@@ -41,3 +44,4 @@ export function mapInitializationSummary(summary = {}) {
     category_budget_packages: Number(summary.categoryPackages || 0),
   };
 }
+

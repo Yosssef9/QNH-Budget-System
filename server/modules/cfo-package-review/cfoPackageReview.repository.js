@@ -1,3 +1,5 @@
+import { ceoVisiblePackageSql } from "./executiveReviewPolicy.js";
+import { cfoFinalizationValidSql } from "./ceoReview.repository.js";
 import { poolPromise, sql } from "../../config/db.js";
 import { createRequest } from "../../utils/createRequest.js";
 import { hasPositiveApprovedPackageDemandSql } from "../category-packages/approvedPackageDemand.sql.js";
@@ -24,7 +26,7 @@ function mapPackageRowVersion(row) {
   };
 }
 
-export async function listCfoPackagesRepo({ financialYearId = null } = {}) {
+export async function listCfoPackagesRepo({ financialYearId = null, includeCeo = false } = {}) {
   const pool = await poolPromise;
   const result = await createRequest(pool)
     .input("financialYearId", sql.Int, financialYearId)
@@ -114,6 +116,7 @@ export async function listCfoPackagesRepo({ financialYearId = null } = {}) {
       category.name AS category_name,
       category.category_code,
       pkg.status,
+      pkg.ceo_review_state, pkg.executive_return_stage,
       pkg.submitted_to_cfo_by,
       submittedUser.USER_NAME AS submitted_to_cfo_by_name,
       pkg.submitted_to_cfo_at,
@@ -151,6 +154,7 @@ export async function listCfoPackagesRepo({ financialYearId = null } = {}) {
         AND history.entity_type = 'FINANCIAL_YEAR'
         AND history.entity_id = pkg.financial_year_id
         AND history.action = '${CFO_PACKAGE_REVIEW_WORKFLOW_ACTIONS.ANNUAL_REVIEW_FINALIZED}'
+        AND ${cfoFinalizationValidSql('history')}
       ORDER BY history.created_at DESC, history.id DESC
     ) AS finalized
     LEFT JOIN dbo.users AS finalizedUser
@@ -171,11 +175,12 @@ export async function listCfoPackagesRepo({ financialYearId = null } = {}) {
       ON packageSubItemSummary.category_budget_package_id = pkg.id
     LEFT JOIN departmentCoverage
       ON departmentCoverage.package_id = pkg.id
-    WHERE pkg.status IN (
+    WHERE (pkg.status IN (
       '${CATEGORY_PACKAGE_STATUS.IN_CFO_REVIEW}',
       '${CATEGORY_PACKAGE_STATUS.RETURNED_BY_CFO}',
       '${CATEGORY_PACKAGE_STATUS.CFO_REVIEW_COMPLETED}'
     )
+      ${includeCeo ? "OR pkg.ceo_submitted_at IS NOT NULL" : ""})
       AND (@financialYearId IS NULL OR pkg.financial_year_id = @financialYearId)
     ORDER BY
       fy.year DESC,
@@ -212,9 +217,11 @@ export async function listCfoFinancialYearsRepo() {
             ELSE 0
           END
         ) AS review_package_count,
+        SUM(CASE WHEN pkg.status = '${CATEGORY_PACKAGE_STATUS.IN_PURCHASING_REVIEW}' THEN 1 ELSE 0 END) AS purchasing_in_review_package_count,
         SUM(CASE WHEN pkg.status = '${CATEGORY_PACKAGE_STATUS.CFO_REVIEW_COMPLETED}' THEN 1 ELSE 0 END) AS completed_package_count,
         SUM(CASE WHEN pkg.status = '${CATEGORY_PACKAGE_STATUS.IN_CFO_REVIEW}' THEN 1 ELSE 0 END) AS in_review_package_count,
-        SUM(CASE WHEN pkg.status = '${CATEGORY_PACKAGE_STATUS.RETURNED_BY_CFO}' THEN 1 ELSE 0 END) AS returned_package_count
+        SUM(CASE WHEN pkg.status = '${CATEGORY_PACKAGE_STATUS.RETURNED_BY_CFO}' THEN 1 ELSE 0 END) AS returned_package_count,
+        SUM(CASE WHEN pkg.ceo_review_state = 'RETURNED' THEN 1 ELSE 0 END) AS ceo_returned_package_count
       FROM dbo.BS_category_budget_packages AS pkg
       GROUP BY pkg.financial_year_id
     )
@@ -222,8 +229,12 @@ export async function listCfoFinancialYearsRepo() {
       fy.id,
       fy.year,
       fy.status,
+      fy.ceo_review_required,
+      fy.ceo_review_finalized_at,
+      COALESCE(packageSummary.ceo_returned_package_count, 0) AS ceo_returned_package_count,
       COALESCE(packageSummary.package_count, 0) AS package_count,
       COALESCE(packageSummary.review_package_count, 0) AS review_package_count,
+      COALESCE(packageSummary.purchasing_in_review_package_count, 0) AS purchasing_in_review_package_count,
       COALESCE(packageSummary.completed_package_count, 0) AS completed_package_count,
       COALESCE(packageSummary.in_review_package_count, 0) AS in_review_package_count,
       COALESCE(packageSummary.returned_package_count, 0) AS returned_package_count,
@@ -240,6 +251,7 @@ export async function listCfoFinancialYearsRepo() {
         AND history.entity_type = 'FINANCIAL_YEAR'
         AND history.entity_id = fy.id
         AND history.action = '${CFO_PACKAGE_REVIEW_WORKFLOW_ACTIONS.ANNUAL_REVIEW_FINALIZED}'
+        AND ${cfoFinalizationValidSql('history')}
       ORDER BY history.created_at DESC, history.id DESC
     ) AS finalized
     LEFT JOIN dbo.users AS finalizedUser
@@ -269,6 +281,7 @@ export async function findCfoPackageByIdRepo({ packageId }, transaction = null) 
       pkg.financial_year_id,
       pkg.budget_category_id,
       pkg.status,
+      pkg.ceo_review_state, pkg.executive_return_stage,
       pkg.submitted_to_cfo_by,
       submittedUser.USER_NAME AS submitted_to_cfo_by_name,
       pkg.submitted_to_cfo_at,
@@ -321,6 +334,7 @@ export async function findCfoPackageByIdRepo({ packageId }, transaction = null) 
         AND history.entity_type = 'FINANCIAL_YEAR'
         AND history.entity_id = pkg.financial_year_id
         AND history.action = '${CFO_PACKAGE_REVIEW_WORKFLOW_ACTIONS.ANNUAL_REVIEW_FINALIZED}'
+        AND ${cfoFinalizationValidSql('history')}
       ORDER BY history.created_at DESC, history.id DESC
     ) AS finalized
     LEFT JOIN dbo.users AS finalizedUser
@@ -427,16 +441,17 @@ export async function lockCfoPackageForBulkRepo(transaction, packageId) {
     .query(`SELECT id FROM dbo.BS_category_budget_packages WITH (UPDLOCK, HOLDLOCK) WHERE id = @packageId;`);
 }
 
-/** The pending item set is locked for the duration of the bulk transaction. */
-export async function listPendingCfoItemsForBulkRepo(transaction, packageId) {
+/** The selected item set is locked for the duration of the bulk transaction. */
+export async function listCfoItemsForBulkRepo(transaction, packageId, scope = "PENDING") {
   const result = await requestFor(transaction)
     .input("packageId", sql.BigInt, packageId)
+    .input("allItems", sql.Bit, scope === "ALL")
     .query(`
       SELECT packageItem.id, packageItem.row_version, packageItem.cfo_review_status
       FROM dbo.BS_category_budget_package_items AS packageItem WITH (UPDLOCK, HOLDLOCK)
       WHERE packageItem.category_budget_package_id = @packageId
         AND packageItem.is_active = 1
-        AND packageItem.cfo_review_status = '${CATEGORY_PACKAGE_ITEM_CFO_STATUS.PENDING_CFO_REVIEW}'
+        AND (@allItems = 1 OR packageItem.cfo_review_status = '${CATEGORY_PACKAGE_ITEM_CFO_STATUS.PENDING_CFO_REVIEW}')
         AND ${hasPositiveApprovedPackageDemandSql("packageItem")}
         AND ${hasPurchasingEligibleModelSql("packageItem")}
       ORDER BY packageItem.id;
@@ -448,12 +463,13 @@ export async function listPendingCfoItemsForBulkRepo(transaction, packageId) {
   }));
 }
 
-/** Writes ONLY pending items. Returns every previous state for individual audit history. */
-export async function updatePendingCfoPackageItemsRepo(transaction, {
-  package_id, decision, note, actor_user_id,
+/** Writes the validated item scope. Returns every previous state for individual audit history. */
+export async function updateCfoPackageItemsBulkRepo(transaction, {
+  package_id, decision, note, actor_user_id, scope = "PENDING",
 }) {
   const result = await requestFor(transaction)
     .input("packageId", sql.BigInt, package_id)
+    .input("allItems", sql.Bit, scope === "ALL")
     .input("decision", sql.VarChar(40), decision)
     .input("note", sql.NVarChar(1000), note)
     .input("actorUserId", sql.Int, actor_user_id)
@@ -462,6 +478,8 @@ export async function updatePendingCfoPackageItemsRepo(transaction, {
         id BIGINT NOT NULL,
         old_status VARCHAR(50) NULL,
         old_note NVARCHAR(1000) NULL,
+        old_reviewed_by INT NULL,
+        old_reviewed_at DATETIME2 NULL,
         new_status VARCHAR(50) NOT NULL
       );
 
@@ -473,16 +491,16 @@ export async function updatePendingCfoPackageItemsRepo(transaction, {
           updated_by = @actorUserId,
           updated_at = SYSUTCDATETIME()
       OUTPUT INSERTED.id, DELETED.cfo_review_status,
-             DELETED.cfo_review_note, INSERTED.cfo_review_status
-      INTO @Updated (id, old_status, old_note, new_status)
+             DELETED.cfo_review_note, DELETED.cfo_reviewed_by, DELETED.cfo_reviewed_at, INSERTED.cfo_review_status
+      INTO @Updated (id, old_status, old_note, old_reviewed_by, old_reviewed_at, new_status)
       FROM dbo.BS_category_budget_package_items AS packageItem
       WHERE packageItem.category_budget_package_id = @packageId
         AND packageItem.is_active = 1
-        AND packageItem.cfo_review_status = '${CATEGORY_PACKAGE_ITEM_CFO_STATUS.PENDING_CFO_REVIEW}'
+        AND (@allItems = 1 OR packageItem.cfo_review_status = '${CATEGORY_PACKAGE_ITEM_CFO_STATUS.PENDING_CFO_REVIEW}')
         AND ${hasPositiveApprovedPackageDemandSql("packageItem")}
         AND ${hasPurchasingEligibleModelSql("packageItem")};
 
-      SELECT id, old_status, old_note, new_status FROM @Updated ORDER BY id;
+      SELECT id, old_status, old_note, old_reviewed_by, old_reviewed_at, new_status FROM @Updated ORDER BY id;
     `);
   return result.recordset;
 }
@@ -526,6 +544,7 @@ export async function returnPackageToCategoryManagerRepo(transaction, payload) {
       UPDATE dbo.BS_category_budget_packages
       SET
         status = '${CATEGORY_PACKAGE_STATUS.RETURNED_BY_CFO}',
+        executive_return_stage = 'CFO',
         returned_by_cfo = @actorUserId,
         returned_at = SYSUTCDATETIME(),
         return_reason = @reason,
@@ -667,6 +686,7 @@ export async function findAnnualCfoReviewFinalizationRepo(
         AND history.entity_type = 'FINANCIAL_YEAR'
         AND history.entity_id = @financialYearId
         AND history.action = '${CFO_PACKAGE_REVIEW_WORKFLOW_ACTIONS.ANNUAL_REVIEW_FINALIZED}'
+        AND ${cfoFinalizationValidSql('history')}
       ORDER BY history.created_at DESC, history.id DESC;
     `);
 
@@ -680,6 +700,7 @@ export async function createCfoPackageItemReturnSnapshotsRepo(
   const result = await requestFor(transaction)
     .input("packageId", sql.BigInt, payload.package_id)
     .input("reason", sql.NVarChar(1000), payload.reason)
+    .input("reviewStage", sql.VarChar(3), payload.review_stage || "CFO")
     .input("actorUserId", sql.Int, payload.actor_user_id).query(`
       INSERT INTO dbo.BS_cfo_package_item_return_snapshots
       (
@@ -688,6 +709,7 @@ export async function createCfoPackageItemReturnSnapshotsRepo(
         financial_year_id,
         budget_category_id,
         snapshot_reason,
+        review_stage,
         cfo_review_note,
         package_return_reason,
         approved_quantity,
@@ -701,6 +723,7 @@ export async function createCfoPackageItemReturnSnapshotsRepo(
         pkg.financial_year_id,
         pkg.budget_category_id,
         @reason,
+        @reviewStage,
         packageItem.cfo_review_note,
         @reason,
         COALESCE(approved.approved_quantity, 0),
@@ -849,11 +872,13 @@ export async function listCfoPackageTimelineRepo({ packageId }) {
 export async function getCfoPackageItemComparisonRepo({
   packageId,
   packageItemId,
+  reviewStage = null,
 }) {
   const pool = await poolPromise;
   const result = await createRequest(pool)
     .input("packageId", sql.BigInt, packageId)
     .input("packageItemId", sql.BigInt, packageItemId)
+    .input("reviewStage",sql.VarChar(3),reviewStage)
     .query(`
       WITH itemContext AS (
         SELECT
@@ -950,6 +975,7 @@ export async function getCfoPackageItemComparisonRepo({
       FROM dbo.BS_cfo_package_item_return_snapshots AS snapshot
       WHERE snapshot.category_budget_package_id = @packageId
         AND snapshot.category_budget_package_item_id = @packageItemId
+        AND (@reviewStage IS NULL OR snapshot.review_stage=@reviewStage)
       ORDER BY snapshot.created_at DESC, snapshot.id DESC;
 
       SELECT
@@ -974,10 +1000,11 @@ export async function getCfoPackageItemComparisonRepo({
 }
 
 /** Purchasing accepted models are the only models in the CFO decision scope. */
-export async function listAcceptedCfoModelsRepo({ packageId = null, financialYearId = null }, transaction = null) {
+export async function listAcceptedCfoModelsRepo({ packageId = null, financialYearId = null, ceoVisibleOnly = false }, transaction = null) {
   const pool = await poolPromise;
   const result = await createRequest(pool, transaction).input("packageId", sql.BigInt, packageId)
-    .input("financialYearId", sql.Int, financialYearId).query(`
+    .input("financialYearId", sql.Int, financialYearId)
+    .input("ceoVisibleOnly", sql.Bit, ceoVisibleOnly).query(`
     SELECT model.id, model.category_budget_package_item_id, model.quantity,
            model.unit_price, model.category_manager_unit_price
     FROM dbo.BS_category_budget_package_sub_items AS model
@@ -992,6 +1019,7 @@ export async function listAcceptedCfoModelsRepo({ packageId = null, financialYea
      AND review.status = 'ACCEPTED'
     WHERE (@packageId IS NULL OR pkg.id = @packageId)
       AND (@financialYearId IS NULL OR pkg.financial_year_id = @financialYearId)
+      AND (@ceoVisibleOnly = 0 OR ${ceoVisiblePackageSql("pkg")})
       AND model.is_active = 1 AND model.quantity > 0;
   `);
   return result.recordset;
@@ -1011,4 +1039,3 @@ export async function countRejectedPurchasingModelsRepo({ packageId }, transacti
   `);
   return Number(result.recordset[0]?.rejected_count || 0);
 }
-

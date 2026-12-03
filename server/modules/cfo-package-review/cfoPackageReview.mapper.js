@@ -19,6 +19,8 @@ export function mapCfoPackageQueueRow(row) {
     category_code: row.category_code,
     category_name: row.category_name,
     status: row.status,
+    ceo_review_state:row.ceo_review_state,
+    executive_return_stage:row.executive_return_stage,
     purchasing_rejected_count: Number(row.purchasing_rejected_count || 0),
     row_version: row.row_version,
     submitted_to_cfo_by: row.submitted_to_cfo_by,
@@ -50,10 +52,29 @@ export function mapCfoPackageQueueRow(row) {
 }
 
 export function mapCfoFinancialYearOption(row) {
+  // Current package states, not historical submission timestamps, describe the
+  // upstream stages. A returned package is back with the Category Manager;
+  // Purchasing and CFO must complete that package again.
+  const cfoCompleted = Number(row.completed_package_count || 0);
+  const cfoInReview = Number(row.in_review_package_count || 0);
+  const purchasingInReview = Number(row.purchasing_in_review_package_count || 0);
+  const purchasingCompleted = cfoCompleted + cfoInReview;
   return {
     id: row.id,
     year: row.year,
     status: row.status,
+    ceo_review_required: Boolean(row.ceo_review_required),
+    ceo_review_finalized_at: row.ceo_review_finalized_at ?? null,
+    ceo_returned_package_count: Number(row.ceo_returned_package_count || 0),
+    cfo_handoff_ready: Boolean(row.cfo_review_finalized_at),
+    // Keep these upstream facts independent of the CEO queue projection,
+    // which replaces the generic completed/in-review/returned counters.
+    category_manager_completed_package_count: purchasingCompleted + purchasingInReview,
+    category_manager_returned_package_count: Number(row.returned_package_count || 0),
+    purchasing_completed_package_count: purchasingCompleted,
+    purchasing_in_review_package_count: purchasingInReview,
+    cfo_completed_package_count: cfoCompleted,
+    cfo_in_review_package_count: cfoInReview,
     package_count: Number(row.package_count || 0),
     review_package_count: Number(row.review_package_count || 0),
     completed_package_count: Number(row.completed_package_count || 0),
@@ -65,4 +86,3 @@ export function mapCfoFinancialYearOption(row) {
     is_current: row.status === "OPEN" || row.status === "PRE_CLOSING",
   };
 }
-

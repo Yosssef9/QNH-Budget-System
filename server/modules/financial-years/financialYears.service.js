@@ -1,3 +1,4 @@
+import { getCeoYear, lockExecutiveYear } from "../cfo-package-review/ceoReview.repository.js";
 import { withTransaction } from "../../database/transaction.js";
 import { ApiError } from "../../utils/apiError.js";
 import { NOTIFICATION_TYPES } from "../../constants/notificationTypes.js";
@@ -308,6 +309,10 @@ export async function preCloseFinancialYearService({
     );
   }
 
+  const ceoYear = await getCeoYear(id);
+  if (ceoYear?.ceo_review_required && (!ceoYear.ceo_review_finalized_at || Number(ceoYear.completed_count) < 3 || Number(ceoYear.completed_count) !== Number(ceoYear.package_count))) {
+    throw new ApiError(400, "Cannot pre-close financial year. CEO must finalize the annual budget review first.", "FINANCIAL_YEAR_CEO_REVIEW_NOT_FINALIZED");
+  }
   const openChangeRequests = await countOpenChangeRequestsForYearRepo(id);
 
   if (openChangeRequests > 0) {
@@ -320,6 +325,7 @@ export async function preCloseFinancialYearService({
   }
 
   const preClosedYear = await withTransaction(async (transaction) => {
+    await lockExecutiveYear(transaction,id);
     const current = await findFinancialYearByIdRepo(id, transaction);
 
     if (!current || current.status !== FINANCIAL_YEAR_STATUS.OPEN) {
@@ -353,6 +359,10 @@ export async function preCloseFinancialYearService({
       );
     }
 
+    const currentCeoYear = await getCeoYear(id,transaction);
+    if (currentCeoYear?.ceo_review_required && (!currentCeoYear.ceo_review_finalized_at || Number(currentCeoYear.completed_count) < 3 || Number(currentCeoYear.completed_count) !== Number(currentCeoYear.package_count))) {
+      throw new ApiError(409, "CEO budget review is not finalized", "FINANCIAL_YEAR_CEO_REVIEW_NOT_FINALIZED");
+    }
     const currentOpenChangeRequests =
       await countOpenChangeRequestsForYearRepo(id, transaction);
 
@@ -531,3 +541,4 @@ export async function closeFinancialYearService({
 
   return mapFinancialYear(closedYear);
 }
+

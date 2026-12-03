@@ -15,13 +15,15 @@ test('single Accept lock blocks duplicate API calls and flags both button locati
   assert.match(page, /acceptingItemsRef\.current\.has\(key\)/);
   assert.match(page, /acceptingItemsRef\.current\.add\(key\)/);
   assert.match(page, /acceptingItemsRef\.current\.delete\(key\)/);
-  assert.match(table, /disabled=\{!editable \|\| accepting \|\| alreadyAccepted\}/);
-  assert.match(drawer, /disabled=\{accepting \|\| activeItem\.cfo_review_status === 'CFO_ACCEPTED'\}/);
+  assert.match(table, /Icon=\{Check\} disabled=\{accepting\}/);
+  assert.match(drawer, /disabled=\{accepting\} onClick=\{\(\) => onAccept\(activeItem\)\}/);
 });
 test('modification and high-impact decisions retain their confirmation modal', () => {
-  for (const type of ['NEEDS_MODIFICATION', 'ACCEPT_ALL_PENDING', 'RETURN', 'COMPLETE', 'FINALIZE_ANNUAL']) {
+  for (const type of ['NEEDS_MODIFICATION', 'BULK_REVIEW', 'RETURN', 'COMPLETE', 'FINALIZE_ANNUAL']) {
     assert.ok(page.includes(type));
   }
   assert.match(page, /<DecisionModal/);
-  assert.match(page, /onNeedsModification=\{item=>setModal\(\{type:'NEEDS_MODIFICATION'/);
+  assert.match(page, /<ExecutiveBulkReviewDialog/);
+  assert.match(page, /onNeedsModification=\{openModification\}/);
+  assert.match(page, /allowAction\('NEEDS_MODIFICATION',pkg,currentItem\)/);
 });

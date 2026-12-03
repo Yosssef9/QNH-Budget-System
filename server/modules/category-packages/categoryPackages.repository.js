@@ -32,6 +32,7 @@ export async function findCurrentPackageForCategoryRepo(
         pkg.financial_year_id,
         pkg.budget_category_id,
         pkg.status,
+        pkg.ceo_review_state, pkg.executive_return_stage,
         pkg.submitted_to_purchasing_by,
         purchasingUser.USER_NAME AS submitted_to_purchasing_by_name,
         pkg.submitted_to_purchasing_user_role_id,
@@ -2121,4 +2122,5 @@ export async function reduceRejectedAllocationRepo(transaction, payload) {
         AND category_budget_package_sub_item_id = @packageSubItemId;
   `);
 }
+
 

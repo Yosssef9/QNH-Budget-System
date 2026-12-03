@@ -1,13 +1,15 @@
+import { ceoVisiblePackageSql } from "../cfo-package-review/executiveReviewPolicy.js";
 import { poolPromise, sql } from "../../config/db.js";
 
 /** Shared, server-scoped read model. Never accepts client-provided department/category scope. */
-export async function listBudgetExclusionsRepo({ financialYearId, departmentId, categoryId, includeDraftPurchasing }) {
+export async function listBudgetExclusionsRepo({ financialYearId, departmentId, categoryId, includeDraftPurchasing, ceoVisibleOnly = false }) {
   const pool = await poolPromise;
   const result = await pool.request()
     .input("financialYearId", sql.Int, financialYearId)
     .input("departmentId", sql.Int, departmentId)
     .input("categoryId", sql.Int, categoryId)
-    .input("includeDraftPurchasing", sql.Bit, includeDraftPurchasing).query(`
+    .input("includeDraftPurchasing", sql.Bit, includeDraftPurchasing)
+    .input("ceoVisibleOnly", sql.Bit, ceoVisibleOnly).query(`
       SELECT
         'CM_ZERO' AS exclusion_type,
         item.id AS decision_entity_id,
@@ -53,6 +55,9 @@ export async function listBudgetExclusionsRepo({ financialYearId, departmentId, 
       WHERE db.financial_year_id = @financialYearId
         AND (@departmentId IS NULL OR db.department_id = @departmentId)
         AND (@categoryId IS NULL OR dcb.budget_category_id = @categoryId)
+        AND (@ceoVisibleOnly = 0 OR EXISTS (SELECT 1 FROM dbo.BS_category_budget_packages visiblePkg
+          WHERE visiblePkg.financial_year_id = db.financial_year_id AND visiblePkg.budget_category_id = dcb.budget_category_id
+          AND ${ceoVisiblePackageSql("visiblePkg")}))
         AND item.is_active = 1 AND item.review_status = 'CATEGORY_REVIEW_COMPLETED'
         AND dcb.status = 'CATEGORY_REVIEW_COMPLETED'
         AND item.requested_quantity > 0 AND item.category_approved_quantity = 0
@@ -127,6 +132,7 @@ export async function listBudgetExclusionsRepo({ financialYearId, departmentId, 
         AND review.status = 'REJECTED'
         AND (@departmentId IS NULL OR db.department_id = @departmentId)
         AND (@categoryId IS NULL OR pkg.budget_category_id = @categoryId)
+        AND (@ceoVisibleOnly = 0 OR ${ceoVisiblePackageSql("pkg")})
         AND (@includeDraftPurchasing = 1
           OR (pkg.status <> 'IN_PURCHASING_REVIEW' AND pkg.submitted_to_cfo_at IS NOT NULL)
           OR (pkg.status = 'IN_PURCHASING_REVIEW' AND review.decision_source = 'CARRIED_FORWARD'))

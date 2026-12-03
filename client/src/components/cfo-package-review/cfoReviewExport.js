@@ -1,11 +1,10 @@
 /** CFO exports: map exactly the current table projection, not a separate SQL
  * calculation. Comparison baselines are the snapshots used by the UI. */
-import { cfoChange, cfoItemCounts, cfoNumber } from './cfoTableSelectors.js';
+import { cfoChange, cfoItemCounts, cfoCategoryValue } from './cfoTableSelectors.js';
 
 const num = value => value == null || value === '' ? null : (Number.isFinite(Number(value)) ? Number(value) : null);
 const sum = (rows, key) => rows.reduce((total, row) => total + (num(row[key]) || 0), 0);
 const status = value => String(value || 'PENDING_CFO_REVIEW').replaceAll('_', ' ');
-const sumValue = (items = []) => items.reduce((total, item) => total + cfoNumber(item.estimated_total), 0);
 const column = (key, label, type = 'text', width = 20) => ({ key, label, type, width });
 
 export function buildCfoItemsExcel(rows = [], comparisonsByPackage = {}) {
@@ -84,7 +83,7 @@ export function buildCfoCategoriesExcel(packages = [], comparisonsByPackage = {}
     const comparison = comparisonsByPackage[pkg.id]?.category;
     return {
       category:pkg.category_name, items:counts.all, accepted:counts.accepted,
-      pending:counts.pending, needs:counts.needs, value:sumValue(pkg.items),
+      pending:counts.pending, needs:counts.needs, value:cfoCategoryValue(pkg),
       previous: num(comparison?.previous_total),current:num(comparison?.current_total),
       difference:num(comparison?.change_amount),percent:comparison?.change_percent == null ? null : num(comparison.change_percent) / 100,
       status:status(pkg.status),

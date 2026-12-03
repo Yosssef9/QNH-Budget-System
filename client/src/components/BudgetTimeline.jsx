@@ -12,6 +12,19 @@ import {
 import { getBudgetTimeline } from "../api/budget.api";
 import { formatDateTime } from "../utils/dateFormatters";
 const actionConfig = {
+  CFO_PACKAGE_ALL_ITEMS_ACCEPTED: { icon: ListChecks, color: "bg-emerald-500", label: "CFO Accepted All Eligible Items", showDescription: true },
+  CFO_PACKAGE_PENDING_ITEMS_ACCEPTED: { icon: ListChecks, color: "bg-emerald-500", label: "CFO Accepted Pending Items", showDescription: true },
+  CFO_PACKAGE_PENDING_ITEMS_NEED_MODIFICATION: { icon: ListChecks, color: "bg-amber-500", label: "CFO Marked Pending Items for Modification", showDescription: true },
+  CEO_PACKAGE_BULK_ITEMS_ACCEPTED: { icon: ListChecks, color: "bg-emerald-500", label: "CEO Bulk Acceptance", showDescription: true },
+  CEO_PACKAGE_BULK_ITEMS_NEED_MODIFICATION: { icon: ListChecks, color: "bg-amber-500", label: "CEO Bulk Modification Request", showDescription: true },
+  CEO_PACKAGE_ITEM_ACCEPTED: { icon: CheckCircle2, color: "bg-emerald-500", label: "CEO Accepted Item", showDescription: true },
+  CEO_PACKAGE_ITEM_NEEDS_MODIFICATION: { icon: FileEdit, color: "bg-amber-500", label: "CEO Requested Modification", showDescription: true },
+  CATEGORY_PACKAGE_RETURNED_BY_CEO: { icon: RotateCcw, color: "bg-red-500", label: "CEO Returned To Category Manager", showDescription: true },
+  CATEGORY_PACKAGE_CEO_REVIEW_COMPLETED: { icon: CheckCircle2, color: "bg-emerald-600", label: "CEO Review Completed", showDescription: true },
+  CATEGORY_PACKAGE_CEO_REVIEW_REOPENED: { icon: RotateCcw, color: "bg-blue-500", label: "CEO Review Reopened", showDescription: true },
+  CFO_ITEM_APPROVAL_INVALIDATED_BY_CEO: { icon: FileEdit, color: "bg-amber-500", label: "CFO Reapproval Required After CEO Return", showDescription: true },
+  CFO_ANNUAL_PACKAGE_REVIEW_INVALIDATED_BY_CEO: { icon: RotateCcw, color: "bg-amber-500", label: "CFO Annual Revision Required", showDescription: true },
+  CEO_ANNUAL_PACKAGE_REVIEW_FINALIZED: { icon: Flag, color: "bg-blue-700", label: "Annual CEO Review Finalized", showDescription: true },
   CREATE_BUDGET: {
     icon: FileEdit,
     color: "bg-slate-500",

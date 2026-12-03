@@ -3712,7 +3712,7 @@ export default function CategoryPackageWorkbench({
         <CfoRevisionNotice
           categoryName={packageData.category_name}
           items={items}
-          returnReason={packageData.return_reason}
+          reviewer={packageData.executive_return_stage || "CFO"} returnReason={packageData.return_reason}
           onReviewAffected={showCfoChanges}
         />
       ) : null}
@@ -4306,4 +4306,5 @@ export default function CategoryPackageWorkbench({
     </section>
   );
 }
+
 

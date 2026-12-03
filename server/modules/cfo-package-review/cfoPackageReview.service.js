@@ -1,3 +1,7 @@
+import { matchesBulkSnapshot } from "./executiveReviewPolicy.js";
+import { PERMISSION_CODES } from "../../../shared/permissions/permissionCodes.js";
+import { isCeoReview, projectCeoYears, projectCeoQueue, projectCeoPackageDetail, projectCeoItemDetail, projectCeoComparison, getCeoDisplayContext } from "./ceoReview.projection.js";
+import { lockExecutiveYear, getCeoPackageState, handoffToCeo, invalidateCeoItemAcceptance } from "./ceoReview.repository.js";
 import { captureCfoPackageReturnTotalRepo } from "./cfoRevisionTracking.repository.js";
 import { withTransaction } from "../../database/transaction.js";
 import { NOTIFICATION_TYPES } from "../../constants/notificationTypes.js";
@@ -45,8 +49,8 @@ import {
   listAcceptedCfoModelsRepo,
   countRejectedPurchasingModelsRepo,
   lockCfoPackageForBulkRepo,
-  listPendingCfoItemsForBulkRepo,
-  updatePendingCfoPackageItemsRepo,
+  listCfoItemsForBulkRepo,
+  updateCfoPackageItemsBulkRepo,
   reopenCfoPackageReviewRepo,
   returnPackageToCategoryManagerRepo,
   updatePackageItemCfoDecisionRepo,
@@ -65,6 +69,10 @@ function getActingWorkspace(budgetAccess) {
 }
 
 function assertPermission(budgetAccess, permission, errorCode, message) {
+  if (isCeoReview(budgetAccess)) {
+    if (permission === CFO_PACKAGE_REVIEW_PERMISSIONS.VIEW && hasPermission(budgetAccess, PERMISSION_CODES.VIEW_CEO_CATEGORY_BUDGET_PACKAGES)) return;
+    throw new ApiError(403, 'CEO review cannot execute CFO actions', 'CFO_PERMISSION_DENIED');
+  }
   if (!hasPermission(budgetAccess, permission)) {
     throw new ApiError(403, message, errorCode);
   }
@@ -275,7 +283,8 @@ export async function listCfoFinancialYearsService({ budgetAccess }) {
   );
 
   const rows = await listCfoFinancialYearsRepo();
-  return rows.map(mapCfoFinancialYearOption);
+  const years = rows.map(mapCfoFinancialYearOption);
+  return isCeoReview(budgetAccess) ? projectCeoYears(years) : years;
 }
 
 export async function listCfoPackagesService({ financialYearId, budgetAccess }) {
@@ -286,8 +295,9 @@ export async function listCfoPackagesService({ financialYearId, budgetAccess }) 
     "You do not have permission to view CFO package reviews",
   );
 
-  const rows = await listCfoPackagesRepo({ financialYearId });
-  return rows.map(mapCfoPackageQueueRow);
+  const rows = await listCfoPackagesRepo({ financialYearId, includeCeo: isCeoReview(budgetAccess) });
+  const packages = rows.map(mapCfoPackageQueueRow);
+  return isCeoReview(budgetAccess) ? projectCeoQueue(packages) : packages;
 }
 
 export async function getCfoPackageService({ packageId, budgetAccess }) {
@@ -298,7 +308,8 @@ export async function getCfoPackageService({ packageId, budgetAccess }) {
     "You do not have permission to view CFO package reviews",
   );
 
-  return loadPackageDetail(packageId);
+  const detail = await loadPackageDetail(packageId);
+  return isCeoReview(budgetAccess) ? projectCeoPackageDetail(detail) : detail;
 }
 
 export async function getCfoPackageDistributionService({
@@ -361,7 +372,7 @@ export async function getCfoFinancialYearDistributionService({
     "You do not have permission to view CFO package reviews",
   );
 
-  const eligibleModels = await listAcceptedCfoModelsRepo({ financialYearId });
+  const eligibleModels = await listAcceptedCfoModelsRepo({ financialYearId, ceoVisibleOnly: isCeoReview(budgetAccess) });
   const acceptedIds = new Set(eligibleModels.map((model) => Number(model.id)));
   const rows = (await listPackageDistributionRowsRepo({ financialYearId }))
     .filter((row) => Number(row.category_approved_quantity || 0) > 0 &&
@@ -441,15 +452,17 @@ export async function getCfoPackageItemComparisonService({
   });
   assertPackageItemExists(packageItem);
 
+  const displayContext = isCeoReview(budgetAccess) ? await getCeoDisplayContext(packageId) : null;
   const comparisonData = await getCfoPackageItemComparisonRepo({
     packageId,
     packageItemId,
+    reviewStage: displayContext?.displayStage === "CEO" ? "CEO" : null,
   });
   const context = comparisonData.context || packageItem;
   const snapshot = comparisonData.snapshot;
 
   if (!snapshot) {
-    return {
+    const comparison = {
       comparison_available: false,
       reason: "NO_RETURN_SNAPSHOT",
       summary: {
@@ -482,6 +495,7 @@ export async function getCfoPackageItemComparisonService({
       item: null,
       sub_items: [],
     };
+    return isCeoReview(budgetAccess) ? projectCeoComparison(comparison,packageId,packageItemId,displayContext) : comparison;
   }
 
   const snapshotData = parseSnapshotJson(snapshot.snapshot_json);
@@ -541,7 +555,7 @@ export async function getCfoPackageItemComparisonService({
   const totalAfter = toNumber(context.estimated_total);
   const totalBefore = toNumber(snapshot.item_total_amount);
 
-  return {
+  const comparison = {
     comparison_available: true,
     reason: null,
     summary: {
@@ -583,6 +597,7 @@ export async function getCfoPackageItemComparisonService({
     },
     sub_items: subItems,
   };
+  return isCeoReview(budgetAccess) ? projectCeoComparison(comparison,packageId,packageItemId,displayContext) : comparison;
 }
 
 export async function getCfoPackageItemDetailService({
@@ -627,7 +642,7 @@ export async function getCfoPackageItemDetailService({
     .map((item) => mapPackageItem(item))
     .find((item) => Number(item.id) === Number(packageItemId));
 
-  return mapPackageItemDetail({
+  const detail = mapPackageItemDetail({
     packageItem: mappedPackageItem,
     subItems: detailRows.subItems.filter((row) => allowedIds.has(Number(row.id))),
     departments: detailRows.departments.map((row) => ({...row,
@@ -635,6 +650,7 @@ export async function getCfoPackageItemDetailService({
     })),
     allocations: activeAllocations,
   });
+  return isCeoReview(budgetAccess) ? projectCeoItemDetail(detail, packageId, packageItemId) : detail;
 }
 
 export async function listCfoPackageSubItemAttachmentsService({
@@ -722,6 +738,7 @@ export async function setCfoPackageItemDecisionService({
       );
     }
 
+    if (payload.decision === CFO_PACKAGE_REVIEW_DECISIONS.NEEDS_MODIFICATION) await invalidateCeoItemAcceptance(transaction,packageItemId);
     await createWorkflowHistoryRepo(transaction, {
       financial_year_id: packageItem.financial_year_id,
       entity_type: "CATEGORY_BUDGET_PACKAGE_ITEM",
@@ -746,8 +763,8 @@ export async function setCfoPackageItemDecisionService({
   });
 }
 
-/** Pending-only bulk CFO review; deliberately does not change accepted/flagged items. */
-export async function bulkDecidePendingCfoItemsService({
+/** Bulk CFO review; scope and exact versions are validated before any writes. */
+export async function bulkDecideCfoItemsService({
   packageId, payload, decision, actorUserId, budgetAccess,
 }) {
   assertPermission(
@@ -759,6 +776,9 @@ export async function bulkDecidePendingCfoItemsService({
   if (![CFO_PACKAGE_REVIEW_DECISIONS.ACCEPT, CFO_PACKAGE_REVIEW_DECISIONS.NEEDS_MODIFICATION].includes(decision)) {
     throw new ApiError(400, "Invalid CFO bulk decision", "INVALID_CFO_DECISION");
   }
+  if (decision === CFO_PACKAGE_REVIEW_DECISIONS.NEEDS_MODIFICATION && !payload.note?.trim()) {
+    throw new ApiError(400, "A modification reason is required", "CFO_REVIEW_NOTE_REQUIRED");
+  }
   await withTransaction(async transaction => {
     await lockCfoPackageForBulkRepo(transaction, packageId);
     const pkg = await findCfoPackageByIdRepo({ packageId }, transaction);
@@ -769,20 +789,23 @@ export async function bulkDecidePendingCfoItemsService({
       throw new ApiError(409, "Package changed. Refresh before bulk review.", "CFO_PACKAGE_CONFLICT");
     }
 
-    const current = await listPendingCfoItemsForBulkRepo(transaction, packageId);
-    const snapshot = payload.expected_pending_items;
-    const expectedById = new Map(snapshot.map(item => [item.id, item.row_version]));
-    if (!current.length || current.length !== snapshot.length || current.some(item => expectedById.get(item.id) !== item.row_version)) {
-      throw new ApiError(409, "Pending item decisions changed. Refresh the category before trying again.", "CFO_BULK_ITEMS_CONFLICT");
+    const scope = payload.scope ?? "PENDING";
+    const current = await listCfoItemsForBulkRepo(transaction, packageId, scope);
+    if (!matchesBulkSnapshot(current, payload.expected_items ?? payload.expected_pending_items)) {
+      throw new ApiError(409, "Item decisions changed. Refresh the category before trying again.", "CFO_BULK_ITEMS_CONFLICT");
     }
-    const updated = await updatePendingCfoPackageItemsRepo(transaction, {
+    if (decision === CFO_PACKAGE_REVIEW_DECISIONS.NEEDS_MODIFICATION) {
+      for (const item of current) await invalidateCeoItemAcceptance(transaction,item.id);
+    }
+    const updated = await updateCfoPackageItemsBulkRepo(transaction, {
       package_id: packageId,
+      scope,
       decision,
       note: decision === CFO_PACKAGE_REVIEW_DECISIONS.NEEDS_MODIFICATION ? payload.note : null,
       actor_user_id: actorUserId,
     });
     if (updated.length !== current.length) {
-      throw new ApiError(409, "Pending items changed during bulk review. No decisions were saved.", "CFO_BULK_ITEMS_CONFLICT");
+      throw new ApiError(409, "Items changed during bulk review. No decisions were saved.", "CFO_BULK_ITEMS_CONFLICT");
     }
     const action = decision === CFO_PACKAGE_REVIEW_DECISIONS.ACCEPT
       ? CFO_PACKAGE_REVIEW_WORKFLOW_ACTIONS.ITEM_ACCEPTED
@@ -796,8 +819,8 @@ export async function bulkDecidePendingCfoItemsService({
         action,
         old_status: item.old_status,
         new_status: item.new_status,
-        old_values_json: JSON.stringify({ cfo_review_note: item.old_note }),
-        new_values_json: JSON.stringify({ bulk: true, package_id: packageId }),
+        old_values_json: JSON.stringify({ cfo_review_note: item.old_note, cfo_reviewed_by: item.old_reviewed_by, cfo_reviewed_at: item.old_reviewed_at }),
+        new_values_json: JSON.stringify({ bulk: true, scope, package_id: packageId }),
         note: decision === CFO_PACKAGE_REVIEW_DECISIONS.NEEDS_MODIFICATION ? payload.note : null,
         user_role_id: getUserRoleId(budgetAccess),
         acting_workspace: getActingWorkspace(budgetAccess),
@@ -808,10 +831,10 @@ export async function bulkDecidePendingCfoItemsService({
       financial_year_id: pkg.financial_year_id,
       entity_type: "CATEGORY_BUDGET_PACKAGE",
       entity_id: packageId,
-      action: decision === CFO_PACKAGE_REVIEW_DECISIONS.ACCEPT
-        ? CFO_PACKAGE_REVIEW_WORKFLOW_ACTIONS.PENDING_ITEMS_ACCEPTED
-        : CFO_PACKAGE_REVIEW_WORKFLOW_ACTIONS.PENDING_ITEMS_NEED_MODIFICATION,
-      new_values_json: JSON.stringify({ affectedCount: updated.length, affectedItemIds: updated.map(item => Number(item.id)) }),
+      action: scope === "ALL"
+        ? (decision === CFO_PACKAGE_REVIEW_DECISIONS.ACCEPT ? "CFO_PACKAGE_ALL_ITEMS_ACCEPTED" : CFO_PACKAGE_REVIEW_WORKFLOW_ACTIONS.ALL_ITEMS_NEED_MODIFICATION)
+        : (decision === CFO_PACKAGE_REVIEW_DECISIONS.ACCEPT ? CFO_PACKAGE_REVIEW_WORKFLOW_ACTIONS.PENDING_ITEMS_ACCEPTED : CFO_PACKAGE_REVIEW_WORKFLOW_ACTIONS.PENDING_ITEMS_NEED_MODIFICATION),
+      new_values_json: JSON.stringify({ scope, affectedCount: updated.length, affectedItemIds: updated.map(item => Number(item.id)) }),
       note: decision === CFO_PACKAGE_REVIEW_DECISIONS.NEEDS_MODIFICATION ? payload.note : null,
       user_role_id: getUserRoleId(budgetAccess),
       acting_workspace: getActingWorkspace(budgetAccess),
@@ -822,11 +845,11 @@ export async function bulkDecidePendingCfoItemsService({
 }
 
 export async function acceptPendingCfoItemsService(args) {
-  return bulkDecidePendingCfoItemsService({ ...args, decision: CFO_PACKAGE_REVIEW_DECISIONS.ACCEPT });
+  return bulkDecideCfoItemsService({ ...args, payload: {...args.payload, scope: "PENDING"}, decision: CFO_PACKAGE_REVIEW_DECISIONS.ACCEPT });
 }
 
 export async function markAllCfoPackageItemsNeedModificationService(args) {
-  return bulkDecidePendingCfoItemsService({ ...args, decision: CFO_PACKAGE_REVIEW_DECISIONS.NEEDS_MODIFICATION });
+  return bulkDecideCfoItemsService({ ...args, payload: {...args.payload, scope: "PENDING"}, decision: CFO_PACKAGE_REVIEW_DECISIONS.NEEDS_MODIFICATION });
 }
 
 export async function returnCfoPackageToCategoryManagerService({
@@ -1067,6 +1090,11 @@ export async function reopenCfoPackageReviewService({
       );
     }
 
+    await lockExecutiveYear(transaction, packageRow.financial_year_id);
+    const ceoState = await getCeoPackageState(packageId, transaction);
+    if (['IN_REVIEW','COMPLETED'].includes(ceoState?.ceo_review_state)) {
+      throw new ApiError(409, 'Package is already in CEO review. Only a CEO return can restart CFO review.', 'CEO_REVIEW_ACTIVE');
+    }
     const finalized = await findAnnualCfoReviewFinalizationRepo(
       { financialYearId: packageRow.financial_year_id },
       transaction,
@@ -1126,6 +1154,7 @@ export async function finalizeAnnualCfoPackageReviewService({
   );
 
   const finalizedSummary = await withTransaction(async (transaction) => {
+    await lockExecutiveYear(transaction, financialYearId);
     const summary = await getFinancialYearPackageCompletionSummaryRepo(
       { financialYearId },
       transaction,
@@ -1186,6 +1215,7 @@ export async function finalizeAnnualCfoPackageReviewService({
       created_by: actorUserId,
     });
 
+    await handoffToCeo(transaction,financialYearId,actorUserId);
     return summary;
   });
 
@@ -1204,7 +1234,7 @@ export async function finalizeAnnualCfoPackageReviewService({
     },
   });
 
+  await queueNotification({notificationType:'CFO_BUDGET_SUBMITTED_TO_CEO',entityType:'FINANCIAL_YEAR',entityId:financialYearId,payload:{financialYearId,financialYear:finalizedSummary.financial_year,totalPackageCount:finalizedSummary.package_count,finalizedBy:actorUserId,actorUserId}});
   const rows = await listCfoPackagesRepo({ financialYearId });
   return rows.map(mapCfoPackageQueueRow);
 }
-

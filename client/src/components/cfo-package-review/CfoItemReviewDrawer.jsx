@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import toast from "react-hot-toast";
+import { notify } from "../../helpers/toast.helper";
 import { ArrowRight, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Download, Eye, FileText, History, MessageSquareWarning, Paperclip, X } from "lucide-react";
 import CurrencyText from "../CurrencyText";
 import CfoReviewStatusBadge from "./CfoReviewStatusBadge";
@@ -8,7 +8,7 @@ import CfoPackageItemComparisonDrawer from "./CfoPackageItemComparisonDrawer";
 import AnimatedDrawer from "../budgets/shared/drawers/AnimatedDrawer";
 import { useCategoryBackOverlay } from "../category-review/CategoryBackNavigation";
 import PackageSubItemPriceIntelligenceDrawer from "../budgets/price-intelligence/PackageSubItemPriceIntelligenceDrawer";
-import { downloadCfoPackageSubItemAttachment, getCfoPackageSubItemAttachments } from "../../api/cfoPackageReview.api";
+import { useExecutiveReview } from "./ExecutiveReviewContext";
 import { downloadBlobAttachment, openAttachmentPreviewWindow, viewBlobAttachmentInWindow } from "../../helpers/attachmentPreview.helper";
 
 function formatFileSize(bytes) {
@@ -28,6 +28,8 @@ function formatDateTime(value) {
 
 
 function CfoSubItemDrawer({ subItem, departments = [], open, onClose }) {
+  const {reviewKey,reviewApi,displayStage:stage,reviewText}=useExecutiveReview();
+  const {downloadCfoPackageSubItemAttachment,getCfoPackageSubItemAttachments}=reviewApi;
   const departmentsByItemId = new Map(
     departments.map((department) => [
       Number(department.department_item_id),
@@ -35,7 +37,7 @@ function CfoSubItemDrawer({ subItem, departments = [], open, onClose }) {
     ]),
   );
   const attachmentsQuery = useQuery({
-    queryKey: ["cfo-package-review", "sub-item-attachments", subItem?.id],
+    queryKey: [reviewKey, "sub-item-attachments", subItem?.id],
     queryFn: () => getCfoPackageSubItemAttachments(subItem.id),
     enabled: open && Boolean(subItem?.id),
   });
@@ -52,7 +54,7 @@ function CfoSubItemDrawer({ subItem, departments = [], open, onClose }) {
     try {
       downloadBlobAttachment(await loadAttachment(attachment));
     } catch (error) {
-      toast.error(
+      notify.error(
         error?.response?.data?.message || "Failed to download attachment",
       );
     }
@@ -70,7 +72,7 @@ function CfoSubItemDrawer({ subItem, departments = [], open, onClose }) {
       });
     } catch (error) {
       previewWindow?.close();
-      toast.error(
+      notify.error(
         error?.response?.data?.message || "Failed to open attachment",
       );
     }
@@ -83,7 +85,7 @@ function CfoSubItemDrawer({ subItem, departments = [], open, onClose }) {
           <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-blue-600">
-                CFO model detail
+                {stage} model detail
               </p>
               <h2 className="mt-1 text-xl font-black text-slate-950">
                 {subItem.name}
@@ -291,6 +293,7 @@ function CfoSubItemDrawer({ subItem, departments = [], open, onClose }) {
 
 
 export default function CfoItemReviewDrawer({ selectedRow, visibleRows = [], itemDetail, loadingDetail, detailError, canDecide, accepting = false, onSelectItem, onCloseItem, onAccept, onNeedsModification, onViewDistribution, packageReturnNote, onOpenDepartment }) {
+  const {displayStage:stage}=useExecutiveReview();
   const [detailTab, setDetailTab] = useState("MODELS");
   const [selectedSubItem, setSelectedSubItem] = useState(null);
   const [priceContext, setPriceContext] = useState(null);
@@ -321,7 +324,7 @@ export default function CfoItemReviewDrawer({ selectedRow, visibleRows = [], ite
           <header className="shrink-0 border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-blue-700">CFO · Item review</p>
+                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-blue-700">{stage} · Item review</p>
                 <h2 className="mt-1 break-words text-xl font-black text-slate-950 sm:text-2xl">{activeItem?.catalog_item_name || "Package item"}</h2>
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
                   <span>{activeItem?.category_name} · Requested {activeItem?.requested_quantity || 0} · Approved {activeItem?.approved_quantity || 0}</span>
@@ -350,7 +353,7 @@ export default function CfoItemReviewDrawer({ selectedRow, visibleRows = [], ite
           <main className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-7">
             {detailError ? (
               <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm font-medium text-red-800">
-                Could not load this item. Close the drawer and try again, or refresh the CFO workspace.
+                Could not load this item. Close the drawer and try again, or refresh the {stage} workspace.
               </div>
             ) : loadingDetail || !validDetail ? (
               <p className="rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-500" role="status">Loading item details…</p>
@@ -372,7 +375,7 @@ export default function CfoItemReviewDrawer({ selectedRow, visibleRows = [], ite
                   <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
                       <div><h3 className="font-black text-slate-950">Shared models & price comparison</h3>
-                        <p className="mt-1 text-xs text-slate-500">The Purchasing-approved amount is the effective CFO price. View changes for the complete review history.</p></div>
+                        <p className="mt-1 text-xs text-slate-500">The Purchasing-approved amount is the effective {stage} price. View changes for the complete review history.</p></div>
                       <button type="button" onClick={() => setComparisonItem(activeItem)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"><History size={15}/> View changes</button>
                     </div>
                     <div className="overflow-x-auto"><table className="min-w-[960px] w-full text-left text-sm">
@@ -443,13 +446,13 @@ export default function CfoItemReviewDrawer({ selectedRow, visibleRows = [], ite
                         <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-amber-950">{packageReturnNote}</p>
                       </section> : null}
                       {activeItem?.cfo_review_note ? <section className="rounded-xl border border-amber-200 bg-amber-50 p-5">
-                        <p className="text-xs font-black uppercase text-amber-800">Last CFO note</p>
+                        <p className="text-xs font-black uppercase text-amber-800">Last {stage} note</p>
                         <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-amber-950">{activeItem.cfo_review_note}</p>
                       </section> : null}
                     </div> : null}
                     <section className={`min-w-0 rounded-xl border border-slate-200 bg-white p-5 ${!(packageReturnNote || activeItem?.cfo_review_note) ? "xl:col-span-2" : ""}`}>
                       <h3 className="text-sm font-black text-slate-950">Review history</h3>
-                      <p className="mt-2 text-sm leading-6 text-slate-600">Inspect prior Category Manager and Purchasing values, CFO decisions, and changes from previous review rounds.</p>
+                      <p className="mt-2 text-sm leading-6 text-slate-600">Inspect prior Category Manager and Purchasing values, {stage} decisions, and changes from previous review rounds.</p>
                       <button type="button" onClick={() => setComparisonItem(activeItem)} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700"><History size={16}/> Open comparison history</button>
                     </section>
                   </div>
@@ -463,7 +466,7 @@ export default function CfoItemReviewDrawer({ selectedRow, visibleRows = [], ite
               {canDecide && activeItem ? <>
                 <button type="button" disabled={accepting} onClick={() => onNeedsModification(activeItem)}
                   className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-bold text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"><MessageSquareWarning size={16}/> Needs modification</button>
-                <button type="button" disabled={accepting || activeItem.cfo_review_status === 'CFO_ACCEPTED'} onClick={() => onAccept(activeItem)}
+                <button type="button" disabled={accepting} onClick={() => onAccept(activeItem)}
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"><CheckCircle2 size={16}/> {accepting ? 'Accepting…' : 'Accept item'}</button>
               </> : null}
               <button type="button" onClick={onCloseItem} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Close</button>

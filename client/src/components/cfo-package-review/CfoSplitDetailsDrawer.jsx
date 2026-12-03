@@ -1,13 +1,9 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import toast from "react-hot-toast";
+import { notify } from "../../helpers/toast.helper";
 import { CircleDollarSign, Download, Eye, FileText, Paperclip, X } from "lucide-react";
 
-import {
-  downloadCfoPackageSubItemAttachment,
-  getCfoPackageItemDetail,
-  getCfoPackageSubItemAttachments,
-} from "../../api/cfoPackageReview.api";
+import { useExecutiveReview } from "./ExecutiveReviewContext";
 import AnimatedDrawer from "../budgets/shared/drawers/AnimatedDrawer";
 import { useCategoryBackOverlay } from "../category-review/CategoryBackNavigation";
 import CurrencyText from "../CurrencyText";
@@ -39,8 +35,10 @@ function formatDateTime(value) {
 }
 
 function AttachmentList({ subItem }) {
+  const {reviewKey,reviewApi,displayStage:stage,reviewText}=useExecutiveReview();
+  const {downloadCfoPackageSubItemAttachment,getCfoPackageSubItemAttachments}=reviewApi;
   const attachmentsQuery = useQuery({
-    queryKey: ["cfo-package-review", "sub-item-attachments", subItem?.id],
+    queryKey: [reviewKey, "sub-item-attachments", subItem?.id],
     queryFn: () => getCfoPackageSubItemAttachments(subItem.id),
     enabled: Boolean(subItem?.id),
   });
@@ -57,7 +55,7 @@ function AttachmentList({ subItem }) {
     try {
       downloadBlobAttachment(await loadAttachment(attachment));
     } catch (error) {
-      toast.error(
+      notify.error(
         error?.response?.data?.message || "Failed to download attachment",
       );
     }
@@ -75,7 +73,7 @@ function AttachmentList({ subItem }) {
       });
     } catch (error) {
       previewWindow?.close();
-      toast.error(
+      notify.error(
         error?.response?.data?.message || "Failed to open attachment",
       );
     }
@@ -157,12 +155,14 @@ export default function CfoSplitDetailsDrawer({
   item,
   focusDepartmentItemId = null,
 }) {
+  const {reviewKey,reviewApi,displayStage:stage,reviewText}=useExecutiveReview();
+  const {getCfoPackageItemDetail}=reviewApi;
   const [priceContext, setPriceContext] = useState(null);
   // Close nested price intelligence first, preserving the model split below it.
   useCategoryBackOverlay(Boolean(priceContext?.subItem), () => setPriceContext(null));
   const detailQuery = useQuery({
     queryKey: [
-      "cfo-package-review",
+      reviewKey,
       "split-detail",
       packageId,
       packageItemId,
@@ -197,7 +197,7 @@ export default function CfoSplitDetailsDrawer({
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-wide text-blue-600">
-              CFO split detail
+              {stage} split detail
             </p>
             <h2 className="mt-1 text-xl font-black text-slate-950">
               {drawerTitle}
@@ -454,4 +454,3 @@ export default function CfoSplitDetailsDrawer({
     </AnimatedDrawer>
   );
 }
-

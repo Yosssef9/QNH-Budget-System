@@ -7,7 +7,7 @@ export function cfoAnnualPackageReviewFinalizedTemplate(payload = {}) {
     recipientName: payload.recipientName,
     title: "Annual package review finalized",
     message:
-      "All category packages have completed CFO review. The financial year is ready for the next lifecycle action when all rules pass.",
+      "All category packages have completed CFO review. The annual budget is now submitted for CEO review. Pre-Close requires CEO annual approval.",
     actionText: "Open Budget System",
     actionUrl: process.env.APP_URL,
     details: {
@@ -18,3 +18,4 @@ export function cfoAnnualPackageReviewFinalizedTemplate(payload = {}) {
     },
   };
 }
+

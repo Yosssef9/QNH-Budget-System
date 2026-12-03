@@ -80,28 +80,48 @@ export function validateCfoDecisionPayload(body = {}) {
   };
 }
 
-/** Full pending-item snapshot prevents stale bulk review from replacing another user's work. */
-export function validateBulkPendingItemsPayload(body = {}, { requireNote = false } = {}) {
-  const expected = body.expected_pending_items;
+/** Full scoped item snapshot prevents stale bulk review from replacing another user's work. */
+function validateScopedBulkItemsPayload(body = {}, { requireNote = false } = {}) {
+  const scope = body.scope ?? "PENDING";
+  if (!["PENDING", "ALL"].includes(scope)) throw new ApiError(400, "Invalid bulk review scope", "INVALID_BULK_SCOPE");
+  // ALL must be explicit and carry the new full snapshot; legacy requests stay pending-only.
+  const expected = body.expected_items ?? (scope === "PENDING" ? body.expected_pending_items : undefined);
   if (!Array.isArray(expected) || expected.length === 0 || expected.length > 3000) {
-    throw new ApiError(400, "A nonempty pending-item snapshot is required. Refresh and try again.", "CFO_BULK_SNAPSHOT_REQUIRED");
+    throw new ApiError(400, "A nonempty item snapshot is required. Refresh and try again.", "CFO_BULK_SNAPSHOT_REQUIRED");
   }
   const seen = new Set();
-  const expected_pending_items = expected.map(entry => {
-    const id = positiveId(entry?.id, "Pending item id");
+  const expected_items = expected.map(entry => {
+    const id = positiveId(entry?.id, "Item id");
     if (seen.has(id)) throw new ApiError(400, "Duplicate item in bulk snapshot", "CFO_BULK_DUPLICATE_ITEM");
     seen.add(id);
     const version = rowVersion(entry?.row_version);
-    if (version.length !== 8) throw new ApiError(400, "Pending item version is invalid", "CFO_BULK_INVALID_VERSION");
+    if (version.length !== 8) throw new ApiError(400, "Item version is invalid", "CFO_BULK_INVALID_VERSION");
     return { id, row_version: version.toString("base64") };
   });
+  const packageVersion = rowVersion(body.row_version ?? body.rowVersion);
+  if (packageVersion.length !== 8) throw new ApiError(400, "Package version is invalid", "CFO_BULK_INVALID_VERSION");
   return {
-    row_version: rowVersion(body.row_version ?? body.rowVersion),
+    row_version: packageVersion,
     note: requireNote
       ? requiredText(body.note, 1000, "CFO note", "CFO_REVIEW_NOTE_REQUIRED")
       : optionalText(body.note, 1000, "CFO note"),
-    expected_pending_items,
+    scope,
+    expected_items,
+    expected_pending_items: expected_items, // legacy caller compatibility
   };
+}
+
+// Original pending routes remain pending-only even when a caller supplies scope.
+export function validateBulkPendingItemsPayload(body = {}, options = {}) {
+  if (body.scope != null && body.scope !== "PENDING") throw new ApiError(400, "Use bulk-review for all-item decisions", "INVALID_BULK_SCOPE");
+  return validateScopedBulkItemsPayload(body, options);
+}
+
+export function validateExecutiveBulkReviewPayload(body = {}) {
+  if (!["ACCEPT", "NEEDS_MODIFICATION"].includes(body.decision)) throw new ApiError(400, "Invalid bulk review decision", "INVALID_BULK_DECISION");
+  if (!["PENDING", "ALL"].includes(body.scope)) throw new ApiError(400, "Select a bulk review scope", "INVALID_BULK_SCOPE");
+  if (!Array.isArray(body.expected_items)) throw new ApiError(400, "An item snapshot is required", "CFO_BULK_SNAPSHOT_REQUIRED");
+  return { ...validateScopedBulkItemsPayload(body, { requireNote: body.decision === "NEEDS_MODIFICATION" }), decision: body.decision };
 }
 
 export function validateMarkAllNeedsModificationPayload(body = {}) {

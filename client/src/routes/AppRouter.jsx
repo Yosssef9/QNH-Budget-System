@@ -288,6 +288,24 @@ const router = createBrowserRouter([
       },
 
       {
+        path: "ceo-review",
+        async lazy() {
+          const module =
+            await import("../pages/cfo-package-review/CfoPackageReviewPage");
+
+          return {
+            Component: () => (
+              <RequirePermission
+                permission={PERMISSION_CODES.VIEW_CEO_CATEGORY_BUDGET_PACKAGES}
+              >
+                <module.default stage="CEO" />
+              </RequirePermission>
+            ),
+          };
+        },
+      },
+
+      {
         path: "admin/budget-setup",
         async lazy() {
           const module = await import("../pages/BudgetSetupPage");
@@ -498,3 +516,4 @@ const router = createBrowserRouter([
 export default function AppRouter() {
   return <RouterProvider router={router} />;
 }
+

@@ -149,6 +149,7 @@ function getSidebarSections(budgetAccess) {
           icon: CheckCircle2,
           show: canViewCfoPackages || canApprovePackages,
         },
+        { label: "CEO Review", path: "/ceo-review", icon: CheckCircle2, show: can(budgetAccess, PERMISSION_CODES.VIEW_CEO_CATEGORY_BUDGET_PACKAGES) },
         {
           label: "Transfers",
           path: canApproveTransfers
@@ -277,6 +278,7 @@ function canAccessPath(pathname, budgetAccess) {
       path: "/cfo-review",
       permission: PERMISSION_CODES.VIEW_CFO_CATEGORY_BUDGET_PACKAGES,
     },
+    { path: "/ceo-review", permission: PERMISSION_CODES.VIEW_CEO_CATEGORY_BUDGET_PACKAGES },
     {
       path: "/admin/budget-setup",
       permission: PERMISSION_CODES.MANAGE_BUDGET_CATALOG,
@@ -701,3 +703,4 @@ overflow-y-hidden hover:overflow-y-auto
     </div>
   );
 }
+

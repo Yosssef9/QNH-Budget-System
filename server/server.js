@@ -21,7 +21,7 @@ import financialYearsRoutes from "./modules/financial-years/financialYears.route
 import departmentBudgetsRoutes from "./modules/department-budgets/departmentBudgets.routes.js";
 import categoryReviewRoutes from "./modules/category-review/categoryReview.routes.js";
 import categoryPackagesRoutes from "./modules/category-packages/categoryPackages.routes.js";
-import cfoPackageReviewRoutes from "./modules/cfo-package-review/cfoPackageReview.routes.js";
+import cfoPackageReviewRoutes, { createExecutiveReviewRouter } from "./modules/cfo-package-review/cfoPackageReview.routes.js";
 import purchasingPriceReviewRoutes from "./modules/purchasing-price-review/purchasingPriceReview.routes.js";
 import budgetExclusionsRoutes from "./modules/budget-exclusions/budgetExclusions.routes.js";
 import adjustmentRequestRoutes from "./modules/adjustment-requests/adjustmentRequests.routes.js";
@@ -107,6 +107,7 @@ app.use("/api/budgets", departmentBudgetsRoutes);
 app.use("/api/category-review", categoryReviewRoutes);
 app.use("/api/category-packages", categoryPackagesRoutes);
 app.use("/api/cfo-package-review", cfoPackageReviewRoutes);
+app.use("/api/ceo-package-review", createExecutiveReviewRouter("CEO"));
 app.use("/api/purchasing-price-review", purchasingPriceReviewRoutes);
 app.use("/api/budget-exclusions", budgetExclusionsRoutes);
 app.use("/api/adjustment-requests", adjustmentRequestRoutes);
@@ -135,4 +136,5 @@ const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
   logger.info(`Server running on port ${PORT}`);
 });
+
 

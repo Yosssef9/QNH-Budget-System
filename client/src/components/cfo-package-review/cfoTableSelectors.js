@@ -32,19 +32,21 @@ export function filterCfoRows(rows = [], { search = '', category = 'ALL', status
       .some(value => String(value ?? '').toLocaleLowerCase().includes(term));
   });
 }
-export function getCfoPackageEligibility(pkg, {canDecide = false, readOnly = false, finalized = false} = {}) {
+export function getCfoPackageEligibility(pkg, {canDecide = false, readOnly = false, finalized = false, executiveStage = "CFO"} = {}) {
   const items = pkg?.items || [];
   const counts = cfoItemCounts(items);
-  const editable = canDecide && !readOnly && !finalized && pkg?.status === 'IN_CFO_REVIEW';
+  const correctStage = executiveStage !== 'CEO' || pkg?.review_display_stage === 'CEO';
+  const editable = correctStage && canDecide && !readOnly && !finalized && pkg?.status === 'IN_CFO_REVIEW';
   return {
     counts,
     editable,
     canAcceptPending: editable && counts.pending > 0,
     canMarkPending: editable && counts.pending > 0,
-    canMarkAll: editable && counts.pending > 0, // legacy name, now pending-only
+    canMarkAll: editable && items.length > 0,
+    canBulkReview: editable && items.length > 0,
     canReturn: editable && items.length > 0 && counts.pending === 0 && counts.needs > 0,
     canComplete: editable && counts.accepted === items.length && (items.length > 0 || Number(pkg?.purchasing_rejected_count || 0) > 0),
-    canReopen: canDecide && !readOnly && !finalized && pkg?.financial_year_status === 'OPEN' && pkg?.status === 'CFO_REVIEW_COMPLETED',
+    canReopen: correctStage && canDecide && !readOnly && !finalized && pkg?.financial_year_status === 'OPEN' && pkg?.status === 'CFO_REVIEW_COMPLETED' && (executiveStage === 'CEO' || !['IN_REVIEW','COMPLETED'].includes(pkg?.ceo_review_state)),
   };
 }
 export function buildCfoDepartments(responses = []) {
@@ -155,10 +157,13 @@ export function summarizeCfoDepartmentScope(departments = []) {
     issues:summary.issues+number(department.issues),
   }), {departments:0,items:0,value:0,approved:0,issues:0});
 }
+/** Use exactly the same eligible item values as the category table and export. */
+export const cfoCategoryValue = (pkg) => (pkg?.items || []).reduce((sum, item) => sum + number(item.estimated_total), 0);
+
 export function summarizeCfoCategoryScope(packages = []) {
   return packages.reduce((summary,pkg)=>({
     categories:summary.categories+1,
-    value:summary.value+number(pkg.summary?.estimated_total),
+    value:summary.value+cfoCategoryValue(pkg),
     completed:summary.completed+(pkg.status==='CFO_REVIEW_COMPLETED'?1:0),
     inReview:summary.inReview+(pkg.status==='IN_CFO_REVIEW'?1:0),
     returned:summary.returned+(pkg.status==='RETURNED_BY_CFO'?1:0),

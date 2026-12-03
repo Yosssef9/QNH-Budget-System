@@ -1,3 +1,4 @@
+import { cfoFinalizationValidSql } from "../cfo-package-review/ceoReview.repository.js";
 import { poolPromise, sql } from "../../config/db.js";
 import { createRequest } from "../../utils/createRequest.js";
 
@@ -11,6 +12,7 @@ function financialYearSelect() {
       fy.id,
       fy.year,
       fy.status,
+      fy.ceo_review_required, fy.ceo_review_finalized_at, fy.ceo_review_finalized_by,
       fy.opened_by,
       opened.USER_NAME AS opened_by_name,
       fy.opened_at,
@@ -364,11 +366,12 @@ export async function countCfoAnnualPackageReviewFinalizedRepo(
   const result = await request
     .input("financialYearId", sql.Int, financialYearId).query(`
       SELECT COUNT(1) AS count
-      FROM dbo.BS_budget_workflow_history
-      WHERE financial_year_id = @financialYearId
-        AND entity_type = 'FINANCIAL_YEAR'
-        AND entity_id = @financialYearId
-        AND action = 'CFO_ANNUAL_PACKAGE_REVIEW_FINALIZED';
+      FROM dbo.BS_budget_workflow_history AS history
+      WHERE history.financial_year_id = @financialYearId
+        AND history.entity_type = 'FINANCIAL_YEAR'
+        AND history.entity_id = @financialYearId
+        AND history.action = 'CFO_ANNUAL_PACKAGE_REVIEW_FINALIZED'
+        AND ${cfoFinalizationValidSql("history")};
     `);
   return Number(result.recordset[0]?.count || 0);
 }
@@ -486,3 +489,4 @@ export async function transitionFinancialYearToClosedRepo(transaction, payload) 
     `);
   return result.recordset[0] || null;
 }
+

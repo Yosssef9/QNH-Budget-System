@@ -179,6 +179,7 @@ export default function FinancialYearsPage() {
                     >
                       {getFinancialYearStatusLabel(item.status)}
                     </span>
+                    {item.status === "OPEN" && item.ceo_review_required && <div className="mt-1 text-xs text-slate-500">{item.ceo_review_finalized_at ? "CEO approved" : "CEO approval pending"}</div>}
                   </td>
                   <td className="px-4 py-4 text-slate-600">
                     {item.opened_by_name ||
@@ -215,7 +216,8 @@ export default function FinancialYearsPage() {
                           setSelectedYear(item);
                           setShowPreCloseModal(true);
                         }}
-                        disabled={preCloseMutation.isPending}
+                        disabled={preCloseMutation.isPending || (item.ceo_review_required && !item.ceo_review_finalized_at)}
+                        title={item.ceo_review_required && !item.ceo_review_finalized_at ? "Waiting for CEO annual budget approval" : "Pre-close financial year"}
                         className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
                       >
                         <CheckCircle2 size={15} />
@@ -321,4 +323,5 @@ export default function FinancialYearsPage() {
     </div>
   );
 }
+
 

@@ -3,6 +3,7 @@ export const ROLE_CODES = Object.freeze({
   DEPARTMENT_USER: "DEPARTMENT_USER",
   CATEGORY_BUDGET_MANAGER: "CATEGORY_BUDGET_MANAGER",
   PURCHASING_PRICE_REVIEWER: "PURCHASING_PRICE_REVIEWER",
+  CEO: "CEO",
   BUDGET_APPROVER: "BUDGET_APPROVER",
   PO_LINK_MANAGER: "PO_LINK_MANAGER",
   BUDGET_SYSTEM_ADMIN: "BUDGET_SYSTEM_ADMIN",
@@ -33,6 +34,7 @@ export const ROLE_SCOPE_RULES = Object.freeze({
     departmentAllowed: false,
     categoryAllowed: false,
   },
+  [ROLE_CODES.CEO]: { departmentRequired: false, categoryRequired: false, departmentAllowed: false, categoryAllowed: false },
   [ROLE_CODES.BUDGET_APPROVER]: {
     departmentRequired: false,
     categoryRequired: false,
@@ -82,3 +84,4 @@ export function getWorkspaceTypeForRole(roleCode) {
 
   return "GLOBAL";
 }
+

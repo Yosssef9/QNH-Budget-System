@@ -24,6 +24,8 @@ export const PERMISSION_CODES = Object.freeze({
     "can_manage_purchasing_supporting_documents",
   REVIEW_CATEGORY_BUDGET_CHANGE_REQUESTS:
     "can_review_category_budget_change_requests",
+  VIEW_CEO_CATEGORY_BUDGET_PACKAGES: "can_view_ceo_category_budget_packages",
+  APPROVE_CEO_CATEGORY_BUDGET_PACKAGES: "can_approve_ceo_category_budget_packages",
   VIEW_CFO_CATEGORY_BUDGET_PACKAGES: "can_view_cfo_category_budget_packages",
   APPROVE_CATEGORY_BUDGET_PACKAGES: "can_approve_category_budget_packages",
   APPROVE_BUDGET_CHANGE_REQUESTS: "can_approve_budget_change_requests",
@@ -87,3 +89,4 @@ export function hasAllPermissions(accessOrPermissionCodes, permissionCodes = [])
     hasPermission(accessOrPermissionCodes, permissionCode),
   );
 }
+

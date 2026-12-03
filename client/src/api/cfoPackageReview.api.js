@@ -1,27 +1,31 @@
 import api from "./api";
+// Shared transport; public CFO exports remain backwards compatible.
+export function createExecutiveReviewApi(stage = 'CFO') {
+  const base = stage === 'CEO' ? '/ceo-package-review' : '/cfo-package-review';
 
-export async function getCfoFinancialYears() {
-  const response = await api.get("/cfo-package-review/financial-years");
+
+async function getCfoFinancialYears() {
+  const response = await api.get(`${base}/financial-years`);
   return response.data?.data || [];
 }
 
-export async function getCfoPackages(financialYearId) {
-  const response = await api.get("/cfo-package-review/packages", {
+async function getCfoPackages(financialYearId) {
+  const response = await api.get(`${base}/packages`, {
     params: financialYearId ? { financialYearId } : undefined,
   });
   return response.data?.data || [];
 }
 
-export async function getCfoPackage(packageId) {
+async function getCfoPackage(packageId) {
   if (!packageId) return null;
-  const response = await api.get(`/cfo-package-review/packages/${packageId}`);
+  const response = await api.get(`${base}/packages/${packageId}`);
   return response.data?.data;
 }
 
-export async function getCfoPackageDistribution({ packageId, packageItemId }) {
+async function getCfoPackageDistribution({ packageId, packageItemId }) {
   if (!packageId) return null;
   const response = await api.get(
-    `/cfo-package-review/packages/${packageId}/distribution`,
+    `${base}/packages/${packageId}/distribution`,
     {
       params: packageItemId ? { packageItemId } : undefined,
     },
@@ -29,121 +33,126 @@ export async function getCfoPackageDistribution({ packageId, packageItemId }) {
   return response.data?.data;
 }
 
-export async function getCfoFinancialYearDistribution(financialYearId) {
+async function getCfoFinancialYearDistribution(financialYearId) {
   if (!financialYearId) return null;
   const response = await api.get(
-    `/cfo-package-review/financial-years/${financialYearId}/distribution`,
+    `${base}/financial-years/${financialYearId}/distribution`,
   );
   return response.data?.data;
 }
 
-export async function getCfoPackageTimeline(packageId) {
+async function getCfoPackageTimeline(packageId) {
   if (!packageId) return [];
   const response = await api.get(
-    `/cfo-package-review/packages/${packageId}/timeline`,
+    `${base}/packages/${packageId}/timeline`,
   );
   return response.data?.data || [];
 }
 
-export async function getCfoPackageItemComparison({ packageId, packageItemId }) {
+async function getCfoPackageItemComparison({ packageId, packageItemId }) {
   if (!packageId || !packageItemId) return null;
   const response = await api.get(
-    `/cfo-package-review/packages/${packageId}/items/${packageItemId}/comparison`,
+    `${base}/packages/${packageId}/items/${packageItemId}/comparison`,
   );
   return response.data?.data;
 }
 
-export async function getCfoPackageItemDetail({ packageId, packageItemId }) {
+async function getCfoPackageItemDetail({ packageId, packageItemId }) {
   if (!packageId || !packageItemId) return null;
   const response = await api.get(
-    `/cfo-package-review/packages/${packageId}/items/${packageItemId}`,
+    `${base}/packages/${packageId}/items/${packageItemId}`,
   );
   return response.data?.data;
 }
 
-export async function setCfoPackageItemDecision({
+async function setCfoPackageItemDecision({
   packageId,
   packageItemId,
   payload,
 }) {
   const response = await api.patch(
-    `/cfo-package-review/packages/${packageId}/items/${packageItemId}/decision`,
+    `${base}/packages/${packageId}/items/${packageItemId}/decision`,
     payload,
   );
   return response.data?.data;
 }
 
-export async function acceptPendingCfoPackageItems({ packageId, payload }) {
+async function bulkReviewExecutiveItems({ packageId, payload }) {
+  const response = await api.patch(`${base}/packages/${packageId}/items/bulk-review`, payload);
+  return response.data?.data;
+}
+
+async function acceptPendingCfoPackageItems({ packageId, payload }) {
   const response = await api.patch(
-    `/cfo-package-review/packages/${packageId}/items/pending/accept`,
+    `${base}/packages/${packageId}/items/pending/accept`,
     payload,
   );
   return response.data?.data;
 }
 
-export async function markAllCfoPackageItemsNeedModification({
+async function markAllCfoPackageItemsNeedModification({
   packageId,
   payload,
 }) {
   const response = await api.patch(
-    `/cfo-package-review/packages/${packageId}/items/needs-modification`,
+    `${base}/packages/${packageId}/items/needs-modification`,
     payload,
   );
   return response.data?.data;
 }
 
-export async function returnCfoPackageToCategoryManager({
+async function returnCfoPackageToCategoryManager({
   packageId,
   payload,
 }) {
   const response = await api.patch(
-    `/cfo-package-review/packages/${packageId}/return`,
+    `${base}/packages/${packageId}/return`,
     payload,
   );
   return response.data?.data;
 }
 
-export async function completeCfoPackageReview({ packageId, payload }) {
+async function completeCfoPackageReview({ packageId, payload }) {
   const response = await api.patch(
-    `/cfo-package-review/packages/${packageId}/complete`,
+    `${base}/packages/${packageId}/complete`,
     payload,
   );
   return response.data?.data;
 }
 
-export async function reopenCfoPackageReview({ packageId, payload }) {
+async function reopenCfoPackageReview({ packageId, payload }) {
   const response = await api.patch(
-    `/cfo-package-review/packages/${packageId}/reopen`,
+    `${base}/packages/${packageId}/reopen`,
     payload,
   );
   return response.data?.data;
 }
 
-export async function finalizeAnnualCfoPackageReview({
+async function finalizeAnnualCfoPackageReview({
   financialYearId,
   payload,
 }) {
   const response = await api.patch(
-    `/cfo-package-review/financial-years/${financialYearId}/finalize`,
+    `${base}/financial-years/${financialYearId}/finalize`,
     payload,
   );
   return response.data?.data;
 }
 
-export async function getCfoPackageSubItemAttachments(packageSubItemId) {
+async function getCfoPackageSubItemAttachments(packageSubItemId) {
   if (!packageSubItemId) return [];
   const response = await api.get(
-    `/cfo-package-review/sub-items/${packageSubItemId}/attachments`,
+    `${base}/sub-items/${packageSubItemId}/attachments`,
   );
   return response.data?.data || [];
 }
 
-export async function downloadCfoPackageSubItemAttachment({
+async function downloadCfoPackageSubItemAttachment({
   packageSubItemId,
   attachmentId,
 }) {
   const response = await api.get(
-    `/cfo-package-review/sub-items/${packageSubItemId}/attachments/${attachmentId}/download`,
+    `${base}/sub-items/${packageSubItemId}/attachments/${attachmentId}/download`,
     { responseType: "blob" },
   );
 
@@ -157,7 +166,16 @@ export async function downloadCfoPackageSubItemAttachment({
 }
 
 
-export async function getCfoRevisionComparison(packageId) {
-  const response = await api.get(`/cfo-package-review/packages/${packageId}/revision-comparison`);
+async function getCfoRevisionComparison(packageId) {
+  const response = await api.get(`${base}/packages/${packageId}/revision-comparison`);
   return response.data?.data;
 }
+
+
+async function getExecutiveExclusions(financialYearId) {
+  const response=await api.get(`${base}/financial-years/${financialYearId}/exclusions`);
+  return response.data?.data || [];
+}
+return {bulkReviewExecutiveItems,getCfoFinancialYears,getCfoPackages,getCfoPackage,getCfoPackageDistribution,getCfoFinancialYearDistribution,getCfoPackageTimeline,getCfoPackageItemComparison,getCfoPackageItemDetail,setCfoPackageItemDecision,acceptPendingCfoPackageItems,markAllCfoPackageItemsNeedModification,returnCfoPackageToCategoryManager,completeCfoPackageReview,reopenCfoPackageReview,finalizeAnnualCfoPackageReview,getCfoPackageSubItemAttachments,downloadCfoPackageSubItemAttachment,getCfoRevisionComparison,getExecutiveExclusions};
+}
+export const {getCfoFinancialYears,getCfoPackages,getCfoPackage,getCfoPackageDistribution,getCfoFinancialYearDistribution,getCfoPackageTimeline,getCfoPackageItemComparison,getCfoPackageItemDetail,setCfoPackageItemDecision,acceptPendingCfoPackageItems,markAllCfoPackageItemsNeedModification,returnCfoPackageToCategoryManager,completeCfoPackageReview,reopenCfoPackageReview,finalizeAnnualCfoPackageReview,getCfoPackageSubItemAttachments,downloadCfoPackageSubItemAttachment,getCfoRevisionComparison} = createExecutiveReviewApi();

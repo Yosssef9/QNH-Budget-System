@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowRight, ArrowUp, Calculator, X } from "lucide-react";
 
-import { getCfoPackageItemComparison } from "../../api/cfoPackageReview.api";
+import { useExecutiveReview } from "./ExecutiveReviewContext";
+import { matchesDisplayStage } from "./executiveReviewPresentation";
 import AnimatedDrawer from "../budgets/shared/drawers/AnimatedDrawer";
 import CurrencyText from "../CurrencyText";
 import CfoReviewStatusBadge from "./CfoReviewStatusBadge";
@@ -139,12 +140,15 @@ export default function CfoPackageItemComparisonDrawer({
   packageId,
   packageItem,
 }) {
+  const {reviewKey,reviewApi,stage:reviewRole,displayStage:stage,reviewText}=useExecutiveReview();
+  const {getCfoPackageItemComparison}=reviewApi;
   const query = useQuery({
     queryKey: [
-      "cfo-package-review",
+      reviewKey,
       "package-item-comparison",
       packageId,
       packageItem?.id,
+      stage,
     ],
     queryFn: () =>
       getCfoPackageItemComparison({
@@ -152,9 +156,11 @@ export default function CfoPackageItemComparisonDrawer({
         packageItemId: packageItem.id,
       }),
     enabled: open && Boolean(packageId) && Boolean(packageItem?.id),
+    refetchInterval:reviewRole === "CEO" && stage === "CFO" ? 30000 : false,
   });
 
-  const data = query.data || {};
+  const matchingStage = matchesDisplayStage(reviewRole,stage,query.data);
+  const data = matchingStage ? query.data || {} : {};
   const summary = data.summary || {};
   const item = data.item || {};
   const subItems = data.sub_items || [];
@@ -168,7 +174,7 @@ export default function CfoPackageItemComparisonDrawer({
           <div className="flex items-start justify-between gap-4 bg-gradient-to-r from-slate-950 via-blue-950 to-slate-900 px-6 py-6 text-white">
             <div className="min-w-0">
               <p className="text-xs font-black uppercase tracking-[0.24em] text-blue-200">
-                CFO item changes
+                {stage} item changes
               </p>
               <h2 className="mt-2 text-3xl font-black">
                 {summary.package_item_name ||
@@ -188,7 +194,7 @@ export default function CfoPackageItemComparisonDrawer({
               type="button"
               onClick={onClose}
               className="rounded-2xl border border-white/15 bg-white/10 p-3 text-white transition hover:bg-white/15"
-              aria-label="Close CFO package item changes"
+              aria-label={reviewText("Close CFO package item changes")}
             >
               <X size={20} />
             </button>
@@ -196,7 +202,7 @@ export default function CfoPackageItemComparisonDrawer({
         </header>
 
         <main className="min-h-0 flex-1 overflow-y-auto p-6">
-          {query.isLoading ? (
+          {!query.isError && (query.isLoading || !matchingStage) ? (
             <div className="rounded-3xl border border-slate-200 bg-white p-8 text-sm font-semibold text-slate-500">
               Loading item changes...
             </div>
@@ -224,9 +230,7 @@ export default function CfoPackageItemComparisonDrawer({
                   <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">
                     FY {summary.financial_year || "-"}
                   </span>
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">
-                    {summary.cfo_review_status || "CFO review"}
-                  </span>
+                  <CfoReviewStatusBadge status={summary.cfo_review_status || packageItem?.cfo_review_status} note={summary.cfo_review_note} />
                 </div>
               </div>
             </div>
@@ -236,7 +240,7 @@ export default function CfoPackageItemComparisonDrawer({
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <p className="text-xs font-black uppercase tracking-wide text-blue-600">
-                      Current CFO status
+                      Current {stage} status
                     </p>
                     <div className="mt-2">
                       <CfoReviewStatusBadge
@@ -244,6 +248,7 @@ export default function CfoPackageItemComparisonDrawer({
                           summary.cfo_review_status ||
                           packageItem?.cfo_review_status
                         }
+                        note={summary.cfo_review_note}
                       />
                     </div>
                   </div>
@@ -262,7 +267,7 @@ export default function CfoPackageItemComparisonDrawer({
                 {summary.cfo_review_note || summary.package_return_reason ? (
                   <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
                     <p className="text-xs font-black uppercase tracking-wide text-amber-700">
-                      CFO note
+                      {stage} note
                     </p>
                     <p className="mt-2 whitespace-pre-wrap text-sm font-semibold leading-6 text-amber-950">
                       {summary.cfo_review_note || summary.package_return_reason}
@@ -382,4 +387,3 @@ export default function CfoPackageItemComparisonDrawer({
     </AnimatedDrawer>
   );
 }
-

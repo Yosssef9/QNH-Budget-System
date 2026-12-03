@@ -1,3 +1,4 @@
+import { useExecutiveReview } from "../cfo-package-review/ExecutiveReviewContext";
 import Tooltip from '@mui/material/Tooltip';
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
 
@@ -6,6 +7,7 @@ const number = value => value == null ? '—' : Number(value).toLocaleString(und
 const signed = value => value == null ? 'New' : `${value > 0 ? '+' : ''}${number(value)}%`;
 
 export default function CfoCycleDelta({ comparison, mode = 'total', compact = false }) {
+  const {displayStage:stage}=useExecutiveReview();
   if (!comparison) return null;
   const single = comparison.models?.length === 1 ? comparison.models[0] : null;
   const before = mode === 'price' ? single?.previous_price : comparison.previous_total;
@@ -17,7 +19,7 @@ export default function CfoCycleDelta({ comparison, mode = 'total', compact = fa
   const tone = changed ? (delta > 0 ? 'text-rose-700 bg-rose-50 border-rose-200' : 'text-emerald-700 bg-emerald-50 border-emerald-200') : 'text-slate-600 bg-slate-50 border-slate-200';
   const icon = !changed ? <Minus size={12}/> : delta > 0 ? <ArrowUpRight size={12}/> : <ArrowDownRight size={12}/>;
   const detail = <div className="max-w-sm space-y-2 p-1 text-left text-xs">
-    <div className="font-bold">Compared with the previous CFO return</div>
+    <div className="font-bold">Compared with the previous {stage} return</div>
     <div>Previous total: {money(comparison.previous_total)}</div>
     <div>Current total: {money(comparison.current_total)}</div>
     <div>Approved quantity: {number(comparison.previous_quantity)} → {number(comparison.current_quantity)} ({signed(comparison.quantity_percent)})</div>

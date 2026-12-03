@@ -66,8 +66,12 @@ export function getAdminCards(budgetAccess, dashboardData) {
     purchasingPackageReview.pending_price_reviews || 0,
   );
 
+  const ceo = dashboardStats?.ceo?.packageReview || {};
   return [
     createFinancialYearCard(dashboardData.activeYear),
+    { title:"CEO Package Review", value:renderPackageProgressBadge({submittedCount:Number(ceo.submitted_category_packages||0),totalCount:Number(ceo.total_category_packages||3)}),
+      description: Number(ceo.returned_category_packages||0)>0 ? `${ceo.returned_category_packages} package(s) returned for correction` : Number(ceo.waiting_for_ceo_packages||0)>0 ? `${ceo.waiting_for_ceo_packages} package(s) waiting for CEO decision` : Number(ceo.completed_category_packages||0)>0 ? `${ceo.completed_category_packages} package(s) completed` : "Waiting for CFO handoff",
+      icon:CheckCircle2,route:"/ceo-review",show:can(budgetAccess,PERMISSION_CODES.VIEW_CEO_CATEGORY_BUDGET_PACKAGES),highlight:Number(ceo.waiting_for_ceo_packages||0)>0?"pending":null },
 
     {
       title: "CFO Package Review",
@@ -202,4 +206,5 @@ export function getAdminCards(budgetAccess, dashboardData) {
     },
   ].filter((item) => item.show);
 }
+
 

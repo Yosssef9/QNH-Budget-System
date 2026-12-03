@@ -8,7 +8,7 @@ import {
   Layers3,
 } from "lucide-react";
 
-import { getCfoPackage } from "../../api/cfoPackageReview.api";
+import { useExecutiveReview } from "./ExecutiveReviewContext";
 import usePagination from "../../hooks/usePagination";
 import useTableSort from "../../hooks/useTableSort";
 import CollapsibleSection from "../CollapsibleSection";
@@ -468,10 +468,12 @@ function DepartmentItemTable({ department, onSelectPackageItem }) {
 }
 
 export default function CfoTotalPackageOverview({ packages, onSelectPackageItem }) {
+  const {reviewKey,reviewApi,stage,reviewText}=useExecutiveReview();
+  const {getCfoPackage}=reviewApi;
   const [view, setView] = useState("CATEGORY");
   const packageQueries = useQueries({
     queries: packages.map((pkg) => ({
-      queryKey: ["cfo-package-review", "package", pkg.id],
+      queryKey: [reviewKey, "package", pkg.id],
       queryFn: () => getCfoPackage(pkg.id),
       enabled: Boolean(pkg.id),
     })),
@@ -633,4 +635,5 @@ export default function CfoTotalPackageOverview({ packages, onSelectPackageItem 
     </div>
   );
 }
+
 

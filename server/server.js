@@ -49,6 +49,7 @@ app.use(
       "http://localhost:5173",
       "http://localhost:4000",
       "http://10.0.110.28:4000",
+      "https://10.0.110.28",
     ],
 
     methods: [
